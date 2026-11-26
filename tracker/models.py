@@ -586,3 +586,129 @@ class InventoryEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Inventory history cannot be deleted.")
+
+
+# ---------- Estate site plans ----------
+# An uploaded image of an estate layout, kept as numbered versions. Each estate has no site plan, or exactly one
+# ACTIVE version (what everyone sees) plus drafts (uploaded, not yet shown) and retired versions (once active).
+# The image of a version, its hash and its size never change. Its active flag and its mapped regions (a later
+# phase) do. Availability of a plot is never stored here: the map reads it from tracker/plot_status.py.
+# Writes go through tracker/site_plan_services.py.
+
+
+class SitePlan(models.Model):
+    class ContentType(models.TextChoices):
+        PNG = "image/png", "PNG"
+        JPEG = "image/jpeg", "JPEG"
+
+    DRAFT, ACTIVE, RETIRED = "draft", "active", "retired"
+    # The only columns that may change after a version is created.
+    MUTABLE_FIELDS = frozenset({"is_active", "activated_by", "activated_at"})
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="site_plans")
+    # RESTRICT, not PROTECT: an estate that has a site plan cannot be deleted by itself, but deleting a whole
+    # company (which deletes its plans in the same operation) is still allowed when it has no sales.
+    estate = models.ForeignKey(Estate, on_delete=models.RESTRICT, related_name="site_plans")
+    version = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=False)
+    note = models.CharField(max_length=200, blank=True)                  # what this version is, for the history list
+    original_filename = models.CharField(max_length=120, blank=True)     # display only; never used as a path
+    storage_backend = models.CharField(max_length=20, default="database")
+    content_type = models.CharField(max_length=20, choices=ContentType.choices)
+    byte_size = models.PositiveIntegerField()
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)                             # of the stored bytes
+    uploaded_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    # When and by whom this version was MOST RECENTLY made active. Null for a draft that was never active.
+    activated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    activated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["estate_id", "version"]
+        constraints = [
+            models.UniqueConstraint(fields=["estate", "version"], name="uniq_siteplan_version_per_estate"),
+            # At most one active version per estate. The services keep it true; the database refuses the rest.
+            models.UniqueConstraint(fields=["estate"], condition=Q(is_active=True),
+                                    name="one_active_siteplan_per_estate"),
+            # The same image twice in one estate is almost always a retried upload.
+            models.UniqueConstraint(fields=["estate", "sha256"], name="uniq_siteplan_image_per_estate"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="siteplan_version_positive"),
+            models.CheckConstraint(condition=Q(width__gt=0, height__gt=0, byte_size__gt=0),
+                                   name="siteplan_image_size_positive"),
+            models.CheckConstraint(condition=Q(is_active=False) | Q(activated_at__isnull=False),
+                                   name="siteplan_active_has_activated_at"),
+        ]
+
+    @property
+    def status(self):
+        """draft (never active), active, or retired (was active, replaced). Retired versions are read-only."""
+        if self.is_active:
+            return self.ACTIVE
+        return self.RETIRED if self.activated_at is not None else self.DRAFT
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            changed = kwargs.get("update_fields")
+            if args or changed is None or not set(changed) <= self.MUTABLE_FIELDS:
+                raise ValueError("Only the active flag and the activation details of a site plan can change.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("A site plan version cannot be deleted.")
+
+    def __str__(self):
+        return f"{self.estate.name} site plan v{self.version}"
+
+
+class SitePlanImage(models.Model):
+    """The bytes of a site plan version, apart from its row so that listing plans and answering "has this image
+    changed?" never loads megabytes. Written once, in the same transaction as its SitePlan."""
+
+    site_plan = models.OneToOneField(SitePlan, primary_key=True, on_delete=models.CASCADE, related_name="image")
+    data = models.BinaryField(editable=False)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("A site plan image cannot be changed.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("A site plan image cannot be deleted.")
+
+
+class SitePlanEvent(models.Model):
+    """Site plan audit history, append-only like InventoryEvent. The links are SET_NULL and the names are copied
+    into the row, so the history stays readable if an estate, a plot or a user is later removed, and an event never
+    stops an estate or a plot from being deleted."""
+
+    class Action(models.TextChoices):
+        PLAN_UPLOADED = "plan_uploaded", "Site plan uploaded"
+        PLAN_ACTIVATED = "plan_activated", "Site plan activated"
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="site_plan_events")
+    estate = models.ForeignKey(Estate, null=True, blank=True, on_delete=models.SET_NULL, related_name="site_plan_events")
+    site_plan = models.ForeignKey(SitePlan, null=True, blank=True, on_delete=models.SET_NULL, related_name="events")
+    plot = models.ForeignKey(Plot, null=True, blank=True, on_delete=models.SET_NULL, related_name="site_plan_events")
+    estate_name = models.CharField(max_length=200, blank=True)       # the estate's name when it happened
+    plan_version = models.PositiveIntegerField(null=True, blank=True)
+    plot_label = models.CharField(max_length=50, blank=True)         # the plot number when it happened
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    actor_username = models.CharField(max_length=150, blank=True)    # who, even after the account is gone
+    action = models.CharField(max_length=30, choices=Action.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+    changes = models.JSONField(default=dict, blank=True)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["company", "estate"], name="spevent_company_estate_idx")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Site plan history cannot be changed.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Site plan history cannot be deleted.")

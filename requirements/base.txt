@@ -4,3 +4,4 @@ django-filter
 django-environ
 psycopg[binary]
 openpyxl
+Pillow==12.3.0

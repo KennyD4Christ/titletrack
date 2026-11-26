@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, RestrictedError
 
 from .canonical import canonical_key
 from .models import Estate, InventoryEvent, Plot, Sale
@@ -344,6 +344,10 @@ def remove_plot(plot, actor, *, reason):
     except ProtectedError:      # defence only: create_sale locks the plot, so a sale cannot slip in after the check
         raise RemovalBlocked(
             f"Plot {label!r} has sales history, so it cannot be removed.") from None
+    except RestrictedError:     # a RESTRICT reference, such as a site plan region (blocked earlier once regions exist)
+        raise RemovalBlocked(
+            f"Plot {label!r} is still referenced by other records (a site plan region, for example), "
+            "so it cannot be removed.") from None
     _log(company_id, InventoryEvent.Action.PLOT_REMOVED, actor, estate=estate, plot_label=label,
          changes={"plot_number": [label, None]}, note=note)
 

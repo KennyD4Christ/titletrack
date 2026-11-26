@@ -9,7 +9,7 @@ from django.urls import path, reverse
 from . import onboarding_services as onboarding
 from .models import (
     AccountEvent, Buyer, Company, Department, Estate, InventoryEvent, Obligation, ObligationEvent,
-    ObligationType, Payment, Plot, Sale, SaleEvent, User,
+    ObligationType, Payment, Plot, Sale, SaleEvent, SitePlan, SitePlanEvent, User,
 )
 
 
@@ -242,6 +242,21 @@ class SaleEventAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdm
 @admin.register(InventoryEvent)
 class InventoryEventAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
     list_display = ["action", "estate_name", "plot_label", "actor", "created_at"]
+    list_filter = ["action"]
+
+
+@admin.register(SitePlan)
+class SitePlanAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
+    """Read-only: versions are uploaded and activated through tracker/site_plan_services.py, which checks the
+    image, the limits and the locks and writes the audit trail. The image bytes (SitePlanImage) are deliberately
+    not registered here: the admin would try to render megabytes of binary data."""
+    list_display = ["estate", "version", "is_active", "content_type", "byte_size", "uploaded_at", "activated_at"]
+    list_filter = ["is_active"]
+
+
+@admin.register(SitePlanEvent)
+class SitePlanEventAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
+    list_display = ["action", "estate_name", "plan_version", "plot_label", "actor_username", "created_at"]
     list_filter = ["action"]
 
 
