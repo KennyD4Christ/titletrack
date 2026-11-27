@@ -18,6 +18,7 @@ import EstateFormModal from "../components/estates/EstateFormModal.jsx";
 import RegisterPlotModal from "../components/estates/RegisterPlotModal.jsx";
 import RenamePlotModal from "../components/estates/RenamePlotModal.jsx";
 import BulkRegisterModal from "../components/estates/BulkRegisterModal.jsx";
+import SitePlanPanel from "../components/siteplan/SitePlanPanel.jsx";
 import AddSaleModal from "../components/sales/AddSaleModal.jsx";
 import ReasonModal from "../components/sales/ReasonModal.jsx";
 
@@ -44,6 +45,8 @@ export default function EstatePage() {
   const status = params.get("status") || "";
   const payment = params.get("payment") || "";
   const page = Math.max(1, Number(params.get("page")) || 1);
+  const showPlanTab = can(user, "view_site_plan");
+  const view = showPlanTab && params.get("view") === "plan" ? "plan" : "plots";
   const rows = useMemo(() => filterPlots(plots, { q, status, payment }), [plots, q, status, payment]);
   const selected = plots.find((plot) => String(plot.id) === params.get("plot")) || null;
 
@@ -114,7 +117,19 @@ export default function EstatePage() {
         </div>
       </section>
 
-      {plots.length === 0 ? (
+      {showPlanTab ? (
+        <nav className="siteplan-tabs" aria-label="Estate views">
+          <button type="button" className="siteplan-tab" aria-current={view === "plots" ? "page" : undefined}
+            onClick={() => update({ view: "" }, { keepPage: true })}>Plots</button>
+          <button type="button" className="siteplan-tab" aria-current={view === "plan" ? "page" : undefined}
+            onClick={() => update({ view: "plan" }, { keepPage: true })}>Site plan</button>
+        </nav>
+      ) : null}
+
+      {view === "plan" ? (
+        <SitePlanPanel estate={estate} plotCount={plots.length}
+          onShowPlots={() => update({ view: "" }, { keepPage: true })} />
+      ) : plots.length === 0 ? (
         <section className="card">
           <EmptyState title="No plots registered yet.">
             {canManage ? "Register this estate's plots one at a time, or many at once." : "Plots appear here once they have been registered."}

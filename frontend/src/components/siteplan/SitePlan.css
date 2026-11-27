@@ -1,0 +1,52 @@
+/* Site plan screens. Class names are prefixed "siteplan-" so nothing here touches the existing styles; colours are
+   neutral and meant to be adjusted to the app's theme. */
+
+.siteplan-tabs { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
+.siteplan-tab { padding: 0.45rem 0.9rem; border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 6px; background: transparent; cursor: pointer; font: inherit; }
+.siteplan-tab[aria-current="page"] { font-weight: 600; background: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.5); }
+
+.siteplan h3 { margin: 1.25rem 0 0.5rem; }
+.siteplan-viewer { display: flex; flex-direction: column; gap: 0.5rem; }
+.siteplan-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.siteplan-zoom { margin-left: auto; }
+
+.siteplan-stage {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 60vh;
+  min-height: 280px;
+  max-height: 720px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.04);
+  touch-action: none;            /* the page must not scroll or zoom while the plan is being dragged or pinched */
+  cursor: grab;
+  user-select: none;
+}
+.siteplan-stage.is-dragging { cursor: grabbing; }
+.siteplan-stage:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+
+.siteplan-content { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+.siteplan-image { display: block; width: 100%; height: 100%; pointer-events: none; }
+.siteplan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.siteplan-overlay [data-layer] * { vector-effect: non-scaling-stroke; }   /* outlines keep their width at any zoom */
+
+.siteplan-overlay-note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; margin: 0; background: rgba(255, 255, 255, 0.7); text-align: center; }
+
+.siteplan-versions td, .siteplan-versions th { vertical-align: middle; }
+.siteplan-actions { white-space: nowrap; }
+.siteplan-actions .btn + .btn { margin-left: 0.4rem; }
+.siteplan-status-active { background: rgba(0, 128, 0, 0.15); }
+.siteplan-status-draft { background: rgba(200, 140, 0, 0.18); }
+.siteplan-status-retired { background: rgba(0, 0, 0, 0.1); }
+
+.siteplan-upload { margin-top: 1.25rem; }
+
+@media (max-width: 640px) {
+  .siteplan-stage { height: 55vh; }
+  .siteplan-actions { white-space: normal; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .siteplan-content { transition: transform 60ms linear; }
+}
