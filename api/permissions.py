@@ -33,6 +33,11 @@ MATRIX = {
     # sale to open) is decided by view_sales, not here.
     "view_plot_board": ALL_ROLES,
     "manage_inventory": {MD, MANAGER},
+    # Estate site plans (the uploaded layout image of an estate and, later, the plots mapped on it): again separate
+    # actions on purpose. Everyone who can read the plot board sees the active plan; only MD and Manager upload
+    # versions, activate one, or (later) map plots. Neither is implied by manage_inventory.
+    "view_site_plan": ALL_ROLES,
+    "manage_site_plan": {MD, MANAGER},
     # Staff accounts: which roles each may manage is decided in tracker/staff_services.py (ROLE_MANAGES).
     "manage_users": {MD, MANAGER},
     # Sales desk: separate actions on purpose, so a Finance role can be added later by editing one line each.

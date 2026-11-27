@@ -62,6 +62,10 @@
       "manager",
       "md"
     ],
+    "manage_site_plan": [
+      "manager",
+      "md"
+    ],
     "manage_users": [
       "manager",
       "md"
@@ -126,6 +130,13 @@
     "view_sales": [
       "manager",
       "md"
+    ],
+    "view_site_plan": [
+      "manager",
+      "md",
+      "sales",
+      "staff",
+      "viewer"
     ]
   },
   "roles": [

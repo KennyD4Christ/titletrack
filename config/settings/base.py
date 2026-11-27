@@ -88,6 +88,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "account_link": env("THROTTLE_ACCOUNT_LINK", default="20/hour"),        # per IP address
         "password_change": env("THROTTLE_PASSWORD_CHANGE", default="10/hour"),  # per signed-in user
+        "site_plan_upload": env("THROTTLE_SITE_PLAN_UPLOAD", default="20/hour"),  # per signed-in user
     },
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
