@@ -9,11 +9,18 @@ tracker/site_plan_services.py. Company scoped, so another company's plan is a 40
   POST /api/site-plans/                    upload a version (multipart: estate, image, note)
   POST /api/site-plans/<id>/activate/      {"expected_active_id": <id or null>}
 
+  GET   /api/site-plans/<id>/regions/                       the plot outlines on one version (every role)
+  POST  /api/site-plans/<id>/regions/                       {plot, points}: map a plot
+  PATCH /api/site-plans/<id>/regions/<rid>/                 {points, expected_revision}: change an outline
+  POST  /api/site-plans/<id>/regions/<rid>/remove/          {expected_revision}: take a plot off the plan
+  POST  /api/site-plans/<id>/regions/<rid>/reassign/        {plot, expected_revision}: move the outline to another plot
+
 Drafts and replaced (retired) versions are visible only to roles that can manage site plans. For everyone else
 they do not exist: not in the list, and 404 for their id and their image."""
 import functools
 import logging
 
+from django.db.models import Count
 from django.http import HttpResponse, HttpResponseNotModified
 from django.utils.cache import patch_vary_headers
 from rest_framework import viewsets
@@ -27,11 +34,14 @@ from api.mixins import CompanyScopedMixin
 from api.permissions import can
 from api.serializers.reference import EstateSerializer
 from api.serializers.site_plan import (
-    SitePlanActivateSerializer, SitePlanManagerSerializer, SitePlanPublicSerializer, SitePlanUploadSerializer,
+    RegionCreateSerializer, RegionEditSerializer, RegionReassignSerializer, RegionRemoveSerializer,
+    SitePlanActivateSerializer, SitePlanManagerSerializer, SitePlanPublicSerializer, SitePlanRegionSerializer,
+    SitePlanUploadSerializer,
 )
 from tracker import site_plan_images as images
+from tracker import site_plan_region_services as regions_svc
 from tracker import site_plan_services as sps
-from tracker.models import Estate, SitePlan, SitePlanImage
+from tracker.models import Estate, Plot, SitePlan, SitePlanImage, SitePlanRegion
 from tracker.site_plan_storage import store_for
 
 log = logging.getLogger(__name__)
@@ -73,6 +83,10 @@ def _refusal(exc):
                 "limit": exc.limit}
     elif isinstance(exc, sps.StorageBudgetReached):
         body = {"detail": "The storage set aside for site plan images is full. Contact your administrator."}
+    elif isinstance(exc, regions_svc.StaleRegion):
+        body = {"detail": str(exc), "region": SitePlanRegionSerializer(exc.region).data}
+    elif isinstance(exc, regions_svc.DuplicateRegion):
+        body = {"detail": str(exc), "existing_region": {"id": exc.region.pk, "revision": exc.region.revision}}
     elif isinstance(exc, sps.SitePlanConflict):
         body = {"detail": str(exc)}
     else:
@@ -90,7 +104,7 @@ def refusals(method):
             return method(self, request, *args, **kwargs)
         except (ValueError, sps.SitePlanConflict) as exc:
             return _refusal(exc)
-        except (Estate.DoesNotExist, SitePlan.DoesNotExist):
+        except (Estate.DoesNotExist, SitePlan.DoesNotExist, SitePlanRegion.DoesNotExist, Plot.DoesNotExist):
             raise NotFound() from None
 
     return wrapper
@@ -115,17 +129,19 @@ def _megabytes(count):
 
 class SitePlanViewSet(CompanyScopedMixin, viewsets.GenericViewSet):
     queryset = SitePlan.objects.select_related("uploaded_by")
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "patch", "head", "options"]
     required_actions = {
         "list": "view_site_plan", "retrieve": "view_site_plan", "image": "view_site_plan",
-        "create": "manage_site_plan", "activate": "manage_site_plan",
+        "regions": "view_site_plan",
+        "create": "manage_site_plan", "activate": "manage_site_plan", "create_region": "manage_site_plan",
+        "edit_region": "manage_site_plan", "remove_region": "manage_site_plan", "reassign_region": "manage_site_plan",
     }
     throttle_scope = "site_plan_upload"
 
     # ----- what a caller can see -----
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().annotate(mapped_count=Count("regions"))
         if not can(self.request.user, "manage_site_plan"):
             queryset = queryset.filter(is_active=True)           # drafts and retired versions do not exist for them
         return queryset
@@ -249,3 +265,66 @@ class SitePlanViewSet(CompanyScopedMixin, viewsets.GenericViewSet):
             "changed": result.changed,
             "previous": {"id": previous.pk, "version": previous.version} if previous else None,
         })
+
+    # ----- plot outlines -----
+
+    @action(detail=True, methods=["get"], url_path="regions")
+    def regions(self, request, *args, **kwargs):
+        """The outlines on one version, for every role: plot id, plot number, corners, revision. Nothing about the
+        plot's sale (that is the plot board's, under its own rules). The same visibility as the plan itself: a
+        viewer asking for a draft or a replaced version gets a 404."""
+        plan = self.get_object()
+        outlines = SitePlanRegion.objects.filter(site_plan=plan).select_related("plot").order_by("id")
+        body = {"site_plan": plan.pk, "regions": SitePlanRegionSerializer(outlines, many=True).data}
+        if can(request.user, "manage_site_plan"):
+            body["editable"] = plan.status != SitePlan.RETIRED      # a replaced version's outlines are read-only
+        response = Response(body)
+        response["Cache-Control"] = "private, no-cache"
+        return response
+
+    @regions.mapping.post
+    @refusals
+    def create_region(self, request, *args, **kwargs):
+        plan = self.get_object()
+        serializer = RegionCreateSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        region = regions_svc.create_region(plan, request.user, plot=serializer.validated_data["plot"],
+                                           points=serializer.validated_data["points"])
+        return Response(SitePlanRegionSerializer(region).data, status=201)
+
+    def _outline_of(self, plan, region_id):
+        outline = SitePlanRegion.objects.filter(site_plan=plan, pk=int(region_id)).first()
+        if outline is None:
+            raise NotFound()
+        return outline
+
+    @action(detail=True, methods=["patch"], url_path=r"regions/(?P<region_id>[0-9]{1,18})")
+    @refusals
+    def edit_region(self, request, region_id=None, *args, **kwargs):
+        outline = self._outline_of(self.get_object(), region_id)
+        serializer = RegionEditSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        region = regions_svc.edit_region(outline, request.user, points=serializer.validated_data["points"],
+                                         expected_revision=serializer.validated_data["expected_revision"])
+        return Response(SitePlanRegionSerializer(region).data)
+
+    @action(detail=True, methods=["post"], url_path=r"regions/(?P<region_id>[0-9]{1,18})/remove")
+    @refusals
+    def remove_region(self, request, region_id=None, *args, **kwargs):
+        outline = self._outline_of(self.get_object(), region_id)
+        serializer = RegionRemoveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        removed = regions_svc.remove_region(outline, request.user,
+                                            expected_revision=serializer.validated_data["expected_revision"])
+        return Response({"removed": {"id": removed.id, "plot": removed.plot_id, "plot_number": removed.plot_number,
+                                     "revision": removed.revision}})
+
+    @action(detail=True, methods=["post"], url_path=r"regions/(?P<region_id>[0-9]{1,18})/reassign")
+    @refusals
+    def reassign_region(self, request, region_id=None, *args, **kwargs):
+        outline = self._outline_of(self.get_object(), region_id)
+        serializer = RegionReassignSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        region = regions_svc.reassign_region(outline, request.user, plot=serializer.validated_data["plot"],
+                                             expected_revision=serializer.validated_data["expected_revision"])
+        return Response(SitePlanRegionSerializer(region).data)

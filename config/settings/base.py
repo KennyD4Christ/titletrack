@@ -129,3 +129,7 @@ SITE_PLAN_MIN_DIMENSION = env.int("SITE_PLAN_MIN_DIMENSION", default=300)
 # Versions (drafts and replaced plans included) one estate can hold. Nothing is ever deleted automatically.
 SITE_PLAN_MAX_VERSIONS_PER_ESTATE = env.int("SITE_PLAN_MAX_VERSIONS_PER_ESTATE", default=10)
 SITE_PLAN_MAX_TOTAL_BYTES = env.int("SITE_PLAN_MAX_TOTAL_BYTES", default=250 * 1024 * 1024)
+# The outline of a plot on the plan: at most this many points, enclosing at least this share of the whole plan
+# (0.000001 is one millionth: about 12 pixels on a 12-megapixel image, so a small plot of a large estate still fits).
+SITE_PLAN_MAX_VERTICES = env.int("SITE_PLAN_MAX_VERTICES", default=64)
+SITE_PLAN_MIN_REGION_AREA = env.float("SITE_PLAN_MIN_REGION_AREA", default=0.000001)

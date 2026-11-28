@@ -686,6 +686,9 @@ class SitePlanEvent(models.Model):
     class Action(models.TextChoices):
         PLAN_UPLOADED = "plan_uploaded", "Site plan uploaded"
         PLAN_ACTIVATED = "plan_activated", "Site plan activated"
+        REGION_CREATED = "region_created", "Plot mapped on the site plan"
+        REGION_EDITED = "region_edited", "Plot outline changed"
+        REGION_REMOVED = "region_removed", "Plot removed from the site plan"
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="site_plan_events")
     estate = models.ForeignKey(Estate, null=True, blank=True, on_delete=models.SET_NULL, related_name="site_plan_events")
@@ -712,3 +715,44 @@ class SitePlanEvent(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Site plan history cannot be deleted.")
+
+
+class SitePlanRegion(models.Model):
+    """One plot's outline on one version of a site plan. A plot has at most one outline per plan version.
+
+    `points` are the corners, [x, y] in the plan's own coordinates (0 to 1 from the top-left of the image), so an
+    outline lands on the same spot of the picture at any size. They are checked and rounded by
+    tracker/site_plan_geometry.py before they get here. `revision` counts the changes: a writer says which revision
+    it read, and a stale one is refused (the app has no other concurrency token; updated_at is for display only).
+
+    The plot an outline belongs to never changes (moving an outline to another plot is delete and create, in one
+    transaction), nor does its plan. Only the points and the revision can change, through
+    tracker/site_plan_region_services.py. RESTRICT on the plot: a plot that is mapped cannot be deleted, by itself,
+    but a whole company (which deletes its plans and outlines in the same operation) still can, when it has no sales."""
+
+    MUTABLE_FIELDS = frozenset({"points", "revision", "updated_at"})
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="site_plan_regions")
+    site_plan = models.ForeignKey(SitePlan, on_delete=models.CASCADE, related_name="regions")
+    plot = models.ForeignKey(Plot, on_delete=models.RESTRICT, related_name="site_plan_regions")
+    points = models.JSONField()
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)             # for display: NOT the concurrency token
+
+    class Meta:
+        ordering = ["site_plan_id", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["site_plan", "plot"], name="uniq_region_plot_per_plan"),
+            models.CheckConstraint(condition=Q(revision__gte=1), name="siteplanregion_revision_positive"),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            changed = kwargs.get("update_fields")
+            if args or changed is None or not set(changed) <= self.MUTABLE_FIELDS:
+                raise ValueError("Only the points and the revision of a site plan region can change.")
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.plot.plot_number} on {self.site_plan}"

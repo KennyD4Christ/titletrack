@@ -29,7 +29,7 @@ from tracker.site_plan_samples import make_jpeg, make_png
 from tracker.site_plan_storage import store_for
 
 MANAGERS = {MD, MANAGER}
-PUBLIC_KEYS = {"id", "estate", "version", "status", "is_active", "width", "height", "activated_at"}
+PUBLIC_KEYS = {"id", "estate", "version", "status", "is_active", "width", "height", "activated_at", "mapped_count"}
 MANAGER_KEYS = PUBLIC_KEYS | {"note", "original_filename", "content_type", "byte_size", "uploaded_at",
                               "uploaded_by_name"}
 
@@ -59,8 +59,9 @@ class MatrixAndRoutingTests(SimpleTestCase):
         self.assertEqual(routed, set(SitePlanViewSet.required_actions))
         mapping = SitePlanViewSet.required_actions
         self.assertEqual({a for a, need in mapping.items() if need == "view_site_plan"},
-                         {"list", "retrieve", "image"})
-        self.assertEqual({a for a, need in mapping.items() if need == "manage_site_plan"}, {"create", "activate"})
+                         {"list", "retrieve", "image", "regions"})
+        self.assertEqual({a for a, need in mapping.items() if need == "manage_site_plan"},
+                         {"create", "activate", "create_region", "edit_region", "remove_region", "reassign_region"})
 
     def test_the_routes_are_registered_where_the_front_end_expects_them(self):
         self.assertEqual(reverse("site-plan-list"), "/api/site-plans/")

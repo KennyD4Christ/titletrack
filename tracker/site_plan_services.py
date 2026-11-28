@@ -198,9 +198,10 @@ def _lock_storage_budget():
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [STORAGE_BUDGET_LOCK_ID])
 
 
-def _log(company_id, action, actor, *, estate, plan, changes=None, note=""):
+def _log(company_id, action, actor, *, estate, plan, changes=None, note="", plot=None, plot_label=""):
     return SitePlanEvent.objects.create(
-        company_id=company_id, estate=estate, site_plan=plan, estate_name=estate.name, plan_version=plan.version,
+        company_id=company_id, estate=estate, site_plan=plan, plot=plot, estate_name=estate.name,
+        plan_version=plan.version, plot_label=plot_label or (plot.plot_number if plot else ""),
         actor=actor, actor_username=actor.get_username(), action=action, changes=changes or {}, note=note)
 
 
