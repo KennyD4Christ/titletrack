@@ -8,13 +8,14 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { getPlotBoard } from "../api/inventory.js";
-import { listSitePlans } from "../api/sitePlans.js";
+import { listRegions, listSitePlans } from "../api/sitePlans.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import EstatePage from "./EstatePage.jsx";
 
 vi.mock("../api/inventory.js", () => ({ getPlotBoard: vi.fn(), removePlot: vi.fn() }));
 vi.mock("../api/sitePlans.js", () => ({
-  listSitePlans: vi.fn(), uploadSitePlan: vi.fn(), activateSitePlan: vi.fn(),
+  listSitePlans: vi.fn(), uploadSitePlan: vi.fn(), activateSitePlan: vi.fn(), listRegions: vi.fn(),
+  createRegion: vi.fn(), editRegion: vi.fn(), removeRegion: vi.fn(), reassignRegion: vi.fn(),
   sitePlanImageUrl: (id) => `/api/site-plans/${id}/image/`,
 }));
 vi.mock("../context/AuthContext.jsx", () => ({ useAuth: vi.fn() }));
@@ -46,10 +47,11 @@ function Where() {
   return <output data-testid="where">{location.search}</output>;
 }
 
-function renderPage({ role = "viewer", url = "/estates/7" } = {}) {
+function renderPage({ role = "viewer", url = "/estates/7", board = BOARD, plans = PLAN_DATA, regions = { site_plan: 102, regions: [] } } = {}) {
   useAuth.mockReturnValue({ user: { id: 1, role } });
-  getPlotBoard.mockResolvedValue(BOARD);
-  listSitePlans.mockResolvedValue(PLAN_DATA);
+  getPlotBoard.mockResolvedValue(board);
+  listSitePlans.mockResolvedValue(plans);
+  listRegions.mockResolvedValue(regions);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -130,6 +132,35 @@ describe("the Plots / Site plan switch", () => {
   it("tells the panel how many plots there are (so it can say the map is incomplete)", async () => {
     renderPage({ url: "/estates/7?view=plan" });
     expect(await screen.findByText(/Site plan mapping is in progress\./)).toBeInTheDocument();
+  });
+});
+
+describe("what the site plan view is given from the plot board", () => {
+  const SOLD_BOARD = {
+    estate: ESTATE, count: 2, truncated: false,
+    plots: [
+      { id: 1, plot_number: "A1", status: "available" },
+      { id: 2, plot_number: "A2", status: "sold", payment_state: "part_paid", active_sale_id: 99 },
+    ],
+  };
+  const managerPlans = {
+    estate: ESTATE,
+    plans: [{ id: 102, estate: 7, version: 2, status: "active", is_active: true, width: 4000, height: 3000, activated_at: "2026-11-20T10:00:00Z",
+      mapped_count: 0, note: "", original_filename: "p.png", content_type: "image/png", byte_size: 1000, uploaded_at: "2026-11-20T09:00:00Z", uploaded_by_name: "Ada" }],
+    limits: { max_versions: 10, versions_used: 1, max_upload_bytes: 5242880, max_pixels: 12000000, max_dimension: 6000, min_dimension: 300 },
+  };
+
+  it("a manager can map the estate's plots, which come from the plot board", async () => {
+    renderPage({ role: "md", url: "/estates/7?view=plan", board: SOLD_BOARD, plans: managerPlans, regions: { site_plan: 102, regions: [], editable: true } });
+    expect(await screen.findByRole("button", { name: "Draw the outline of plot A1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Draw the outline of plot A2" })).toBeInTheDocument();
+    expect(screen.getByText("0 of 2 plots have an outline on version 2.")).toBeInTheDocument();
+  });
+
+  it("a viewer gets no editor at all", async () => {
+    renderPage({ role: "viewer", url: "/estates/7?view=plan" });
+    await screen.findByRole("img");
+    expect(screen.queryByRole("region", { name: "Plot outlines" })).not.toBeInTheDocument();
   });
 });
 

@@ -50,3 +50,55 @@
 @media (prefers-reduced-motion: no-preference) {
   .siteplan-content { transition: transform 60ms linear; }
 }
+
+/* ---------- plot outlines ---------- */
+.siteplan-stage.is-drawing { cursor: crosshair; }
+
+.siteplan-region { fill: rgba(26, 115, 232, 0.14); stroke: #1a73e8; stroke-width: 1.5px; }
+.siteplan-region.is-selected { fill: rgba(240, 160, 0, 0.28); stroke: #b36b00; stroke-width: 3px; }
+.siteplan-region.is-editing { fill: rgba(240, 160, 0, 0.18); stroke: #b36b00; stroke-width: 2px; stroke-dasharray: 6 3; }
+.siteplan-draft { fill: rgba(240, 160, 0, 0.18); stroke: #b36b00; stroke-width: 2px; stroke-dasharray: 6 3; }
+.siteplan-draft:not(.is-closed) { fill: none; }
+
+/* Plot numbers, corners and the add-a-corner buttons are HTML placed by percentage. They are shrunk by the zoom
+   (--zoom is set on the content) so they stay the same size on screen while the plan zooms beneath them. */
+.siteplan-label, .siteplan-dot, .siteplan-handle, .siteplan-add {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(calc(1 / var(--zoom, 1)));
+}
+.siteplan-label {
+  pointer-events: none;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #0b2f6b;
+  background: rgba(255, 255, 255, 0.78);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.siteplan-label.is-selected { color: #5c3500; background: rgba(255, 240, 200, 0.95); }
+.siteplan-dot { pointer-events: none; width: 10px; height: 10px; border-radius: 50%; background: #b36b00; border: 2px solid #fff; }
+.siteplan-handle {
+  width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: move;
+  background: #fff; border: 3px solid #b36b00; touch-action: none;
+}
+.siteplan-handle.is-active, .siteplan-handle:focus-visible { background: #b36b00; outline: 3px solid #1a73e8; outline-offset: 2px; }
+.siteplan-add {
+  width: 18px; height: 18px; padding: 0; border-radius: 50%; cursor: copy; line-height: 1; font-size: 14px;
+  background: rgba(255, 255, 255, 0.9); border: 2px solid #1a73e8; color: #1a73e8; touch-action: none;
+}
+
+.siteplan-workspace { display: grid; gap: 1rem; }
+.siteplan-editor { display: grid; gap: 0.75rem; }
+.siteplan-editor h3 { margin: 0.25rem 0; }
+.siteplan-plotlist { list-style: none; margin: 0.25rem 0; padding: 0; max-height: 14rem; overflow: auto; border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 6px; }
+.siteplan-plotlist li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0.6rem; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+.siteplan-plotlist li:last-child { border-bottom: 0; }
+.siteplan-plotlist li.is-selected { background: rgba(240, 160, 0, 0.15); }
+.siteplan-editor-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.siteplan-columns { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+@media (max-width: 640px) {
+  .siteplan-handle { width: 30px; height: 30px; }
+  .siteplan-add { width: 26px; height: 26px; font-size: 18px; }
+}

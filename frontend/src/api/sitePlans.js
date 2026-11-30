@@ -23,3 +23,26 @@ export const activateSitePlan = (id, expectedActiveId) =>
 /** Where the browser loads a version's image from. The session cookie goes with it (same origin), and the answer
  *  carries an ETag, so a repeat visit costs a 304. Use it as an <img src>, never through the JSON helper. */
 export const sitePlanImageUrl = (id) => `/api/site-plans/${id}/image/`;
+
+// ---------- plot outlines ----------
+
+/** The outlines on one version: {site_plan, regions: [{id, plot, plot_number, points, revision}], editable?}.
+ *  `editable` (managers only) is false for a replaced version, whose outlines are read-only. Never cached. */
+export const listRegions = (planId) => api.get(`/api/site-plans/${planId}/regions/`);
+
+/** Map a plot: give it an outline. `points` are [x, y] corners, 0 to 1 from the top-left of the plan. */
+export const createRegion = (planId, { plot, points }) =>
+  api.post(`/api/site-plans/${planId}/regions/`, { plot, points });
+
+/** Change an outline. `expectedRevision` is the revision the person read: if someone changed it since, the answer is
+ *  409 carrying the current outline, and nothing is saved. */
+export const editRegion = (planId, regionId, { points, expectedRevision }) =>
+  api.patch(`/api/site-plans/${planId}/regions/${regionId}/`, { points, expected_revision: expectedRevision });
+
+/** Take a plot off the plan (the plot stays in the inventory). */
+export const removeRegion = (planId, regionId, expectedRevision) =>
+  api.post(`/api/site-plans/${planId}/regions/${regionId}/remove/`, { expected_revision: expectedRevision });
+
+/** Move an outline to another plot of the estate, in one step. */
+export const reassignRegion = (planId, regionId, { plot, expectedRevision }) =>
+  api.post(`/api/site-plans/${planId}/regions/${regionId}/reassign/`, { plot, expected_revision: expectedRevision });

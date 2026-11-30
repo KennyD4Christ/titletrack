@@ -127,7 +127,7 @@ export default function EstatePage() {
       ) : null}
 
       {view === "plan" ? (
-        <SitePlanPanel estate={estate} plotCount={plots.length}
+        <SitePlanPanel estate={estate} plotCount={plots.length} plots={plots.map(({ id, plot_number }) => ({ id, plot_number }))}
           onShowPlots={() => update({ view: "" }, { keepPage: true })} />
       ) : plots.length === 0 ? (
         <section className="card">

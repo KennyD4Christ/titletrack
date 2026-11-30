@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "../../api/client.js";
-import { activateSitePlan, listSitePlans, uploadSitePlan } from "../../api/sitePlans.js";
+import { activateSitePlan, listRegions, listSitePlans, uploadSitePlan } from "../../api/sitePlans.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { readImageSize } from "../../utils/sitePlan.js";
 import SitePlanPanel from "./SitePlanPanel.jsx";
@@ -13,6 +13,11 @@ vi.mock("../../api/sitePlans.js", () => ({
   listSitePlans: vi.fn(),
   uploadSitePlan: vi.fn(),
   activateSitePlan: vi.fn(),
+  listRegions: vi.fn(),
+  createRegion: vi.fn(),
+  editRegion: vi.fn(),
+  removeRegion: vi.fn(),
+  reassignRegion: vi.fn(),
   sitePlanImageUrl: (id) => `/api/site-plans/${id}/image/`,
 }));
 vi.mock("../../context/AuthContext.jsx", () => ({ useAuth: vi.fn() }));
@@ -61,6 +66,7 @@ const png = (name = "plan.png", size = 1000, type = "image/png") => {
 beforeEach(() => {
   vi.clearAllMocks();
   readImageSize.mockResolvedValue({ width: 4000, height: 3000 });
+  listRegions.mockResolvedValue({ site_plan: 102, regions: [], editable: true });      // no outlines drawn yet
 });
 afterEach(cleanup);
 

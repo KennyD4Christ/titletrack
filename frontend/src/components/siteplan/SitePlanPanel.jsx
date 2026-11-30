@@ -10,17 +10,13 @@ import LoadingState from "../common/LoadingState.jsx";
 import Modal from "../common/Modal.jsx";
 import SitePlanUploadForm from "./SitePlanUploadForm.jsx";
 import SitePlanVersions from "./SitePlanVersions.jsx";
-import SitePlanViewer from "./SitePlanViewer.jsx";
+import PlanWorkspace from "./PlanWorkspace.jsx";
 import "./SitePlan.css";
-
-// How many of the estate's plots have a region on the plan. Plots cannot be mapped yet, so it is none; the mapping
-// phase replaces this with the count the server sends.
-const MAPPED_PLOTS = 0;
 
 /** The "Site plan" view of an estate. Everyone sees the active plan; MD and Manager (manage_site_plan) also see
  *  every version, can look at a draft, upload a new version and make one active. Hiding the controls is a
  *  convenience: the API enforces the permission and the company on every request. */
-export default function SitePlanPanel({ estate, plotCount, onShowPlots }) {
+export default function SitePlanPanel({ estate, plots = [], plotCount = plots.length, onShowPlots }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const canManage = can(user, "manage_site_plan");
@@ -33,7 +29,10 @@ export default function SitePlanPanel({ estate, plotCount, onShowPlots }) {
 
   // Live data, never served from a cache: an activation made a moment ago by someone else has to show.
   const query = useQuery({ queryKey: ["site-plans", String(estate.id)], queryFn: () => listSitePlans(estate.id), staleTime: 0 });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["site-plans"] });
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["site-plans"] }),
+    queryClient.invalidateQueries({ queryKey: ["site-plan-regions"] }),
+  ]);
 
   if (query.isPending) return <LoadingState label="Loading the site plan…" />;
   if (query.isError) {
@@ -45,7 +44,7 @@ export default function SitePlanPanel({ estate, plotCount, onShowPlots }) {
   const limits = query.data.limits || null;
   const active = plans.find((plan) => plan.is_active) || null;
   const shown = plans.find((plan) => plan.id === selectedId) || active || (canManage ? plans[0] : null) || null;
-  const showMappingNotice = shown && mappingIncomplete({ mapped: MAPPED_PLOTS, total: plotCount });
+  const showMappingNotice = shown && mappingIncomplete({ mapped: shown.mapped_count ?? 0, total: plotCount });
 
   async function uploaded(result) {
     const { plan, activated } = result;
@@ -113,7 +112,8 @@ export default function SitePlanPanel({ estate, plotCount, onShowPlots }) {
               {onShowPlots ? <button type="button" className="linklike" onClick={onShowPlots}>Show the plot list</button> : null}
             </p>
           ) : null}
-          <SitePlanViewer key={shown.id} plan={shown} estateName={estate.name} />
+          <PlanWorkspace key={shown.id} plan={shown} estate={estate} plots={plots} canManage={canManage}
+            onChanged={refresh} onNotice={(message) => { setWarning(""); setNotice(message); }} />
         </>
       ) : (
         <EmptyState title="No site plan has been uploaded for this estate yet.">
