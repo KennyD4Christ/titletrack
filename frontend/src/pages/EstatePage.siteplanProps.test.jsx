@@ -1,6 +1,7 @@
 // What EstatePage hands the site plan view from the plot board. The board's rows carry availability for every role and,
-// for roles that may see sales, payment state and a sale id. The site plan screens need none of it (the map's colours
-// come later, from the board itself, under its own rules), so only the id and number may cross.
+// for roles that may see sales, payment state and a sale id. The outline editor needs none of it, so `plots` carries
+// only the id and number. The map's colours come from a separate lookup built from the board's rows: it holds the
+// status, and the payment state only where the board gave it, and never a sale id.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -58,4 +59,35 @@ it.each(["md", "manager", "sales", "staff", "viewer"])("%s: the panel gets the p
   expect(props.plots).toEqual([{ id: 1, plot_number: "A1" }, { id: 2, plot_number: "A2" }, { id: 3, plot_number: "A3" }]);
   props.plots.forEach((plot) => expect(Object.keys(plot).sort()).toEqual(["id", "plot_number"]));
   expect(JSON.stringify(props.plots)).not.toMatch(/status|sold|paid|sale/);
+});
+
+it.each([
+  ["md", true], ["manager", true], ["sales", false], ["staff", false], ["viewer", false],
+])("%s: the status lookup holds only what is drawn, with payment state only where the board gave it (%s)", async (role, sees) => {
+  useAuth.mockReturnValue({ user: { id: 1, role } });
+  // The board gives payment_state and active_sale_id only to roles that may see sales.
+  getPlotBoard.mockResolvedValue(sees ? BOARD : {
+    ...BOARD, plots: BOARD.plots.map(({ id, plot_number, status }) => ({ id, plot_number, status })),
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/estates/7?view=plan"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Routes><Route path="/estates/:id" element={<EstatePage />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("site plan panel")).toBeInTheDocument();
+  const props = received[received.length - 1];
+  expect(props.showPaymentStates).toBe(sees);
+  expect(props.plotStatuses[1]).toEqual({ status: "available" });
+  Object.values(props.plotStatuses).forEach((entry) => {
+    expect(Object.keys(entry).every((key) => key === "status" || key === "payment_state")).toBe(true);
+  });
+  if (sees) {
+    expect(props.plotStatuses[2]).toEqual({ status: "sold", payment_state: "part_paid" });
+    expect(props.plotStatuses[3]).toEqual({ status: "sold", payment_state: "fully_paid" });
+  } else {
+    expect(props.plotStatuses[2]).toEqual({ status: "sold" });
+  }
+  expect(JSON.stringify(props.plotStatuses)).not.toMatch(/sale|99|100/);
 });

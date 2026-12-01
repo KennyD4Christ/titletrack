@@ -102,3 +102,55 @@
   .siteplan-handle { width: 30px; height: 30px; }
   .siteplan-add { width: 26px; height: 26px; font-size: 18px; }
 }
+
+/* ---------- Plot status overlay and opening a plot from the map ----------
+   The states differ by lightness and by the style of the line as well as by colour, and the legend and the plot list
+   always say them in words. The colours are those of the status badges in the plot list. */
+.siteplan-region.status-available { fill: rgba(23, 96, 58, 0.14); stroke: #17603a; stroke-width: 2px; }
+.siteplan-region.status-sold { fill: rgba(45, 53, 72, 0.42); stroke: #2d3548; stroke-width: 2.5px; }
+.siteplan-region.status-part_paid { fill: rgba(122, 79, 0, 0.3); stroke: #7a4f00; stroke-width: 3px; stroke-dasharray: 8 4; }
+.siteplan-region.status-fully_paid { fill: rgba(11, 79, 124, 0.3); stroke: #0b4f7c; stroke-width: 3px; stroke-dasharray: 2 4; stroke-linecap: round; }
+.siteplan-region.status-unknown { fill: rgba(93, 105, 120, 0.06); stroke: #5d6978; stroke-width: 1.5px; stroke-dasharray: 3 5; }
+.siteplan-region[data-status]:not(.status-unknown) { cursor: pointer; }
+/* The plot whose details are open: a heavy dark line, so its state colour still shows. (The amber .is-selected stays
+   the outline editor's own.) */
+.siteplan-region.is-plot-selected { stroke: #000; stroke-width: 4.5px; stroke-dasharray: none; }
+.siteplan-label.is-plot-selected { color: #fff; background: #111; }
+
+.siteplan-legend { display: grid; gap: 0.35rem; margin: 0.5rem 0; }
+.siteplan-legend-list { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; list-style: none; margin: 0; padding: 0; }
+.siteplan-legend-list li { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.siteplan-swatch { display: inline-block; box-sizing: border-box; width: 1.6rem; height: 1rem; border-radius: 3px; }
+.siteplan-swatch.status-available { background: rgba(23, 96, 58, 0.14); border: 2px solid #17603a; }
+.siteplan-swatch.status-sold { background: rgba(45, 53, 72, 0.42); border: 2.5px solid #2d3548; }
+.siteplan-swatch.status-part_paid { background: rgba(122, 79, 0, 0.3); border: 3px dashed #7a4f00; }
+.siteplan-swatch.status-fully_paid { background: rgba(11, 79, 124, 0.3); border: 3px dotted #0b4f7c; }
+.siteplan-swatch.status-unknown { background: rgba(93, 105, 120, 0.06); border: 2px dashed #5d6978; }
+.badge-unknown { background: #eceff3; color: #3f4854; }
+
+.siteplan-modes-box { display: grid; gap: 0.25rem; margin-bottom: 0.5rem; }
+.siteplan-modes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.siteplan-modes .btn[aria-pressed="true"] { font-weight: 600; border-color: #1a1a1a; background: rgba(0, 0, 0, 0.08); }
+
+.siteplan-mapped { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.siteplan-mapped-list { max-height: none; overflow: visible; }
+.siteplan-mapped-list li.is-selected { background: rgba(0, 0, 0, 0.06); outline: 2px solid #111; outline-offset: -2px; }
+.siteplan-plot-button[aria-pressed="true"] { font-weight: 600; border-color: #111; }
+.siteplan-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+
+.siteplan-modes .btn:focus-visible,
+.siteplan-plot-button:focus-visible,
+.siteplan-pager .btn:focus-visible,
+.siteplan-refresh:focus-visible,
+.siteplan-mapped input:focus-visible,
+#plot-panel-title:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+
+/* The details of the plot that is open sit beside the map and stay in view while the page scrolls... */
+@media (min-width: 821px) {
+  .plot-panel-slot { position: sticky; top: 1rem; align-self: start; max-height: calc(100vh - 2rem); overflow-y: auto; }
+}
+/* ...and on a touch screen the controls are large enough to hit. */
+@media (pointer: coarse) {
+  .siteplan-modes .btn, .siteplan-plot-button, .siteplan-pager .btn, .siteplan-refresh { min-height: 2.75rem; }
+  .siteplan-mapped input { min-height: 2.75rem; }
+}

@@ -84,7 +84,7 @@ describe("the Plots / Site plan switch", () => {
     expect(await screen.findByRole("img", { name: "Site plan of Green Valley, version 2" })).toBeInTheDocument();
     expect(listSitePlans).toHaveBeenCalledWith(7);
     expect(screen.queryByRole("table", { name: "Plots in Green Valley" })).not.toBeInTheDocument();
-    expect(screen.getByText("Available")).toBeInTheDocument();                  // the totals above are shared
+    expect(within(screen.getByRole("region", { name: "Plot totals" })).getByText("Available")).toBeInTheDocument();  // the totals above are shared
     expect(tab("Site plan")).toHaveAttribute("aria-current", "page");
     expect(where()).toBe("?view=plan");
   });
@@ -152,6 +152,8 @@ describe("what the site plan view is given from the plot board", () => {
 
   it("a manager can map the estate's plots, which come from the plot board", async () => {
     renderPage({ role: "md", url: "/estates/7?view=plan", board: SOLD_BOARD, plans: managerPlans, regions: { site_plan: 102, regions: [], editable: true } });
+    // The map opens on "View plots"; the outline editor is one choice away.
+    await userEvent.click(await screen.findByRole("button", { name: "Edit outlines" }));
     expect(await screen.findByRole("button", { name: "Draw the outline of plot A1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Draw the outline of plot A2" })).toBeInTheDocument();
     expect(screen.getByText("0 of 2 plots have an outline on version 2.")).toBeInTheDocument();

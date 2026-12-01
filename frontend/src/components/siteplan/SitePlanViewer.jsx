@@ -23,10 +23,16 @@ const percent = (fraction) => `${Math.round(fraction * 1e6) / 1e4}%`;
  *
  *  Props: plan, estateName; regions [{id, plot, plot_number, points, revision}]; selectedId; showLabels; editor
  *  ({mode, regionId, points, activeVertex}, see regionEditor.js); and the callbacks onPlanClick(point),
- *  onVertexMove(index, point), onVertexInsert(index), onVertexRemove(index), onActiveVertex(index). */
+ *  onVertexMove(index, point), onVertexInsert(index), onVertexRemove(index), onActiveVertex(index).
+ *
+ *  Optional, for the plot status overlay: `statusOf(region)` returns the state to draw the outline in (available,
+ *  sold, part_paid, fully_paid or unknown; see utils/sitePlanStatus.js); without it the outlines are drawn as before.
+ *  `selectedKind` says what `selectedId` means: an outline being edited ("outline", the default) or the plot whose
+ *  details are open ("plot"). */
 export default function SitePlanViewer({
   plan, estateName, regions = [], selectedId = null, showLabels = true, editor = null,
   onPlanClick, onVertexMove, onVertexInsert, onVertexRemove, onActiveVertex,
+  statusOf = null, selectedKind = "outline",
 }) {
   const zoom = usePanZoom(plan.width / plan.height);
   const [imageState, setImageState] = useState("loading");     // loading, ready or failed
@@ -87,6 +93,7 @@ export default function SitePlanViewer({
 
   const shown = regions.filter((r) => !(editing && r.id === editor.regionId));
   const corners = editor?.points || [];
+  const selectedClass = selectedKind === "plot" ? " is-plot-selected" : " is-selected";
 
   return (
     <div className="siteplan-viewer">
@@ -118,7 +125,8 @@ export default function SitePlanViewer({
             <g data-layer="regions">
               {shown.map((region) => (
                 <polygon key={region.id} data-region-id={region.id} points={pointsAttribute(region.points)}
-                  className={`siteplan-region${region.id === selectedId ? " is-selected" : ""}`} />
+                  data-status={statusOf ? statusOf(region) : undefined}
+                  className={`siteplan-region${statusOf ? ` status-${statusOf(region)}` : ""}${region.id === selectedId ? selectedClass : ""}`} />
               ))}
               {editing ? <polygon data-testid="editing-outline" points={pointsAttribute(corners)} className="siteplan-region is-editing" /> : null}
             </g>
@@ -132,7 +140,7 @@ export default function SitePlanViewer({
             const [x, y] = centroid(region.points);
             return (
               <span key={region.id} aria-hidden="true" data-label-for={region.id}
-                className={`siteplan-label${region.id === selectedId ? " is-selected" : ""}`}
+                className={`siteplan-label${region.id === selectedId ? selectedClass : ""}`}
                 style={{ left: percent(x), top: percent(y) }}>{region.plot_number}</span>
             );
           }) : null}

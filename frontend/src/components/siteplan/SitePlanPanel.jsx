@@ -15,8 +15,17 @@ import "./SitePlan.css";
 
 /** The "Site plan" view of an estate. Everyone sees the active plan; MD and Manager (manage_site_plan) also see
  *  every version, can look at a draft, upload a new version and make one active. Hiding the controls is a
- *  convenience: the API enforces the permission and the company on every request. */
-export default function SitePlanPanel({ estate, plots = [], plotCount = plots.length, onShowPlots }) {
+ *  convenience: the API enforces the permission and the company on every request.
+ *
+ *  `plots` is only {id, plot_number}: all the outline editor is given about a plot. The map's colours and the plot
+ *  whose details are open come in separately and are all optional (the page supplies them from the plot board):
+ *  plotStatuses, showPaymentStates, selectedPlotId, onSelectPlot, statusAsOf, statusRefreshing, onRefreshStatus,
+ *  onMappedPlotsChange. See PlanWorkspace. */
+export default function SitePlanPanel({
+  estate, plots = [], plotCount = plots.length, onShowPlots,
+  plotStatuses, showPaymentStates, selectedPlotId, onSelectPlot, statusAsOf, statusRefreshing, onRefreshStatus,
+  onMappedPlotsChange,
+}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const canManage = can(user, "manage_site_plan");
@@ -113,7 +122,10 @@ export default function SitePlanPanel({ estate, plots = [], plotCount = plots.le
             </p>
           ) : null}
           <PlanWorkspace key={shown.id} plan={shown} estate={estate} plots={plots} canManage={canManage}
-            onChanged={refresh} onNotice={(message) => { setWarning(""); setNotice(message); }} />
+            onChanged={refresh} onNotice={(message) => { setWarning(""); setNotice(message); }}
+            plotStatuses={plotStatuses} showPaymentStates={showPaymentStates} selectedPlotId={selectedPlotId}
+            onSelectPlot={onSelectPlot} statusAsOf={statusAsOf} statusRefreshing={statusRefreshing}
+            onRefreshStatus={onRefreshStatus} onMappedPlotsChange={onMappedPlotsChange} />
         </>
       ) : (
         <EmptyState title="No site plan has been uploaded for this estate yet.">
