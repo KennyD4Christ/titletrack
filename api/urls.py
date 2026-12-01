@@ -14,6 +14,7 @@ from api.views.reference import (
 )
 from api.views.passwords import ChangePasswordView, ResetPasswordView, SetPasswordView
 from api.views.sales_desk import SalesDeskViewSet
+from api.views.site_plan import SitePlanViewSet
 from api.views.staff import StaffViewSet
 
 router = SimpleRouter()
@@ -34,6 +35,8 @@ router.register("dashboard", DashboardViewSet, basename="dashboard")
 # Estate and plot inventory writes (MD and Manager). /api/estates/ and /api/plots/ above stay read-only.
 router.register("inventory/estates", InventoryEstateViewSet, basename="inventory-estate")
 router.register("inventory/plots", InventoryPlotViewSet, basename="inventory-plot")
+# Estate site plans: versions of an estate's layout image (reads: every role; writes: MD and Manager).
+router.register("site-plans", SitePlanViewSet, basename="site-plan")
 
 urlpatterns = [
     path("auth/csrf/", CsrfView.as_view(), name="auth-csrf"),

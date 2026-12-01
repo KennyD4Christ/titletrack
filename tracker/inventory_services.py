@@ -31,10 +31,10 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, RestrictedError
 
 from .canonical import canonical_key
-from .models import Estate, InventoryEvent, Plot, Sale
+from .models import Estate, InventoryEvent, Plot, Sale, SitePlan, SitePlanRegion
 
 ESTATE_NAME_MAX = Estate._meta.get_field("name").max_length
 LOCATION_MAX = Estate._meta.get_field("location").max_length
@@ -190,8 +190,22 @@ def estate_has_sales(estate):
     return Sale.objects.filter(plot__estate=estate).exists()
 
 
-# Phase 3 (site plans) adds one more reason a rename needs a reason and a plot cannot be removed: a mapped region.
-# It joins plot_has_sales / estate_has_sales and the two checks below; nothing else here changes.
+_PLAN_STATE_WORDS = {SitePlan.ACTIVE: "active", SitePlan.DRAFT: "draft", SitePlan.RETIRED: "replaced"}
+
+
+def plot_regions(plot):
+    """The site plan outlines of a plot: one per plan version it is mapped on, oldest version first."""
+    return list(SitePlanRegion.objects.filter(plot=plot).select_related("site_plan").order_by("site_plan__version"))
+
+
+def plot_is_mapped(plot):
+    """True if the plot has an outline on any version of its estate's site plan. Like a sale, that is a reason a
+    rename needs a reason and a plot cannot be removed."""
+    return SitePlanRegion.objects.filter(plot=plot).exists()
+
+
+def _where_mapped(regions):
+    return ", ".join(f"version {r.site_plan.version} ({_PLAN_STATE_WORDS[r.site_plan.status]})" for r in regions)
 
 
 # ---------- estates ----------
@@ -299,8 +313,9 @@ def register_plot(company, actor, *, estate, plot_number):
 
 @transaction.atomic
 def rename_plot(plot, actor, *, plot_number, reason=""):
-    """Change a plot's number. Sales stay attached (they point at the plot, not at its number). A plot that has
-    ever had a sale needs a reason. Raises ValueError, DuplicatePlot, PermissionDenied."""
+    """Change a plot's number. Sales and site plan outlines stay attached (they point at the plot, not at its
+    number). A plot that has ever had a sale, or is mapped on a site plan, needs a reason. Raises ValueError,
+    DuplicatePlot, PermissionDenied."""
     locked = Plot.objects.select_for_update().get(pk=plot.pk)
     _own(actor, locked.company_id, "Plot")
     new_label = clean_plot_label(plot_number)
@@ -311,7 +326,7 @@ def rename_plot(plot, actor, *, plot_number, reason=""):
              .exclude(pk=locked.pk).select_related("estate").first())
     if clash is not None:
         raise DuplicatePlot(clash)
-    note = _reason(reason) if plot_has_sales(locked) else (reason or "").strip()
+    note = _reason(reason) if (plot_has_sales(locked) or plot_is_mapped(locked)) else (reason or "").strip()
     locked.plot_number = new_label
     try:
         with transaction.atomic():
@@ -330,20 +345,35 @@ def rename_plot(plot, actor, *, plot_number, reason=""):
 @transaction.atomic
 def remove_plot(plot, actor, *, reason):
     """Remove a plot that was registered by mistake. Only a plot that has NEVER had a sale (cancelled sales
-    count) can be removed; anything else raises RemovalBlocked. A reason is required. The history keeps the
+    count) and is not mapped on any site plan version can be removed; anything else raises RemovalBlocked. A reason
+    is required. The history keeps the
     plot's number. Raises ValueError, RemovalBlocked, PermissionDenied."""
     note = _reason(reason)
-    locked = Plot.objects.select_for_update().select_related("estate").get(pk=plot.pk)
+    # of=("self",): lock the plot row only. Without it PostgreSQL also locks the joined estate row, which the lock
+    # order (estate -> storage budget -> site plan -> plot -> region) does not allow a plot writer to hold.
+    locked = Plot.objects.select_for_update(of=("self",)).select_related("estate").get(pk=plot.pk)
     _own(actor, locked.company_id, "Plot")
     if plot_has_sales(locked):
         raise RemovalBlocked(
             f"Plot {locked.plot_number!r} has sales history (cancelled sales count), so it cannot be removed.")
+    mapped = plot_regions(locked)
+    if mapped:
+        replaced = any(r.site_plan.status == SitePlan.RETIRED for r in mapped)
+        raise RemovalBlocked(
+            f"Plot {locked.plot_number!r} is mapped on the site plan ({_where_mapped(mapped)}), so it cannot be "
+            "removed. Take it off the site plan first."
+            + (" A replaced version's outlines are read-only: make that version the active plan again to change it."
+               if replaced else ""))
     estate, label, company_id = locked.estate, locked.plot_number, locked.company_id
     try:
         locked.delete()
     except ProtectedError:      # defence only: create_sale locks the plot, so a sale cannot slip in after the check
         raise RemovalBlocked(
             f"Plot {label!r} has sales history, so it cannot be removed.") from None
+    except RestrictedError:     # a RESTRICT reference, such as a site plan region (blocked earlier once regions exist)
+        raise RemovalBlocked(
+            f"Plot {label!r} is still referenced by other records (a site plan region, for example), "
+            "so it cannot be removed.") from None
     _log(company_id, InventoryEvent.Action.PLOT_REMOVED, actor, estate=estate, plot_label=label,
          changes={"plot_number": [label, None]}, note=note)
 

@@ -37,7 +37,9 @@ function SaleSummary({ saleId }) {
   );
 }
 
-export default function PlotPanel({ estate, plot, canAddSale, canManage, onAddSale, onRename, onRemove, onClose }) {
+/** `removeBlockedReason` (optional): when given, the Remove button is disabled and this explains why. The server still
+ *  refuses to remove a mapped plot whatever this says; it only spares the person an action that cannot succeed. */
+export default function PlotPanel({ estate, plot, canAddSale, canManage, onAddSale, onRename, onRemove, onClose, removeBlockedReason }) {
   const hasSale = plot.active_sale_id !== null && plot.active_sale_id !== undefined;
   return (
     <section className="card plot-panel" aria-labelledby="plot-panel-title">
@@ -57,8 +59,12 @@ export default function PlotPanel({ estate, plot, canAddSale, canManage, onAddSa
           <button type="button" className="btn btn-primary" onClick={onAddSale}>Add sale for this plot</button>
         ) : null}
         {canManage ? <button type="button" className="btn" onClick={onRename}>Rename plot</button> : null}
-        {canManage ? <button type="button" className="btn btn-danger" onClick={onRemove}>Remove plot</button> : null}
+        {canManage ? (
+          <button type="button" className="btn btn-danger" disabled={Boolean(removeBlockedReason)}
+            aria-describedby={removeBlockedReason ? "plot-remove-blocked" : undefined} onClick={onRemove}>Remove plot</button>
+        ) : null}
       </div>
+      {canManage && removeBlockedReason ? <p id="plot-remove-blocked" className="muted small">{removeBlockedReason}</p> : null}
     </section>
   );
 }

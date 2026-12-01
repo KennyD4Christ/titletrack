@@ -88,6 +88,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "account_link": env("THROTTLE_ACCOUNT_LINK", default="20/hour"),        # per IP address
         "password_change": env("THROTTLE_PASSWORD_CHANGE", default="10/hour"),  # per signed-in user
+        "site_plan_upload": env("THROTTLE_SITE_PLAN_UPLOAD", default="20/hour"),  # per signed-in user
     },
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
@@ -114,3 +115,21 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TitleTrack <no-reply@loc
 # The most plots that can be REGISTERED in one estate (single or bulk). Sales and spreadsheet imports that create
 # plots are not limited by it. It keeps the plot board's payload bounded.
 INVENTORY_MAX_PLOTS_PER_ESTATE = env.int("INVENTORY_MAX_PLOTS_PER_ESTATE", default=3000)
+
+
+# --- Estate site plans ---
+# Limits on the image uploaded as an estate's site plan. They are deliberately conservative while the free-tier
+# Render (512 MB, one worker, 0.1 CPU) and Neon (storage) limits are measured; raise them through the environment.
+# The images are kept in the database, so SITE_PLAN_MAX_TOTAL_BYTES is a HARD ceiling on all stored images together
+# (enforced under a lock: see tracker/site_plan_services.py).
+SITE_PLAN_MAX_UPLOAD_BYTES = env.int("SITE_PLAN_MAX_UPLOAD_BYTES", default=5 * 1024 * 1024)
+SITE_PLAN_MAX_PIXELS = env.int("SITE_PLAN_MAX_PIXELS", default=12_000_000)
+SITE_PLAN_MAX_DIMENSION = env.int("SITE_PLAN_MAX_DIMENSION", default=6000)
+SITE_PLAN_MIN_DIMENSION = env.int("SITE_PLAN_MIN_DIMENSION", default=300)
+# Versions (drafts and replaced plans included) one estate can hold. Nothing is ever deleted automatically.
+SITE_PLAN_MAX_VERSIONS_PER_ESTATE = env.int("SITE_PLAN_MAX_VERSIONS_PER_ESTATE", default=10)
+SITE_PLAN_MAX_TOTAL_BYTES = env.int("SITE_PLAN_MAX_TOTAL_BYTES", default=250 * 1024 * 1024)
+# The outline of a plot on the plan: at most this many points, enclosing at least this share of the whole plan
+# (0.000001 is one millionth: about 12 pixels on a 12-megapixel image, so a small plot of a large estate still fits).
+SITE_PLAN_MAX_VERTICES = env.int("SITE_PLAN_MAX_VERTICES", default=64)
+SITE_PLAN_MIN_REGION_AREA = env.float("SITE_PLAN_MIN_REGION_AREA", default=0.000001)
