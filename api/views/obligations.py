@@ -12,6 +12,7 @@ from api.serializers.obligations import (
 )
 from tracker import services
 from tracker.models import Department, Obligation, ObligationType, Sale, User
+from tracker.sale_inventory import select_related_paths
 
 
 class ObligationTypeViewSet(
@@ -32,7 +33,7 @@ class ObligationTypeViewSet(
 
 class ObligationViewSet(CompanyScopedMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     queryset = Obligation.objects.select_related(
-        "sale__buyer", "sale__plot__estate", "obligation_type", "owner", "department",
+        "sale__buyer", *select_related_paths("sale__"), "obligation_type", "owner", "department",
     ).order_by(F("due_date").asc(nulls_last=True), "id")
     permission_classes = [ActionPermission, CanEditObligation]
     required_actions = {

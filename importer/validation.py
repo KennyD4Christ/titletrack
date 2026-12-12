@@ -61,7 +61,8 @@ def validate_import(batch, today=None):
 
     existing_estates = {norm(e.name) for e in Estate.objects.filter(company_id=batch.company_id)}
     active = {}
-    for s in Sale.objects.filter(company_id=batch.company_id, status=Sale.Status.ACTIVE).select_related("plot__estate", "buyer"):
+    # An import only ever deals in plots. A unit-only sale has no plot (and cannot clash with a plot row), so it is left out.
+    for s in Sale.objects.filter(company_id=batch.company_id, status=Sale.Status.ACTIVE, plot__isnull=False).select_related("plot__estate", "buyer"):
         active[(norm(s.plot.estate.name), norm(s.plot.plot_number))] = (norm(s.buyer.full_name), s.price, s.buyer.full_name)
 
     issues, prepared, unmapped = [], [], {}

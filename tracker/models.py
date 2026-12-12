@@ -2,12 +2,16 @@ import contextvars
 from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models import Q, Value
+from django.db.models.functions import Coalesce, Lower
 from django.utils import timezone
 
 from .canonical import MAX_CASEFOLD_GROWTH, canonical_key, fields_with_derived_key, sync_key_on_save
+from .property_categories import (
+    HOUSE_CATEGORIES, DetailsValidationError, PropertyCategory, category_allows_underlying_plot,
+    missing_required_fields, validate_details)
 
 
 class Company(models.Model):
@@ -125,6 +129,11 @@ class PlotQuerySet(CanonicalKeyQuerySet):
     key_field = "plot_key"
 
 
+class PropertyUnitQuerySet(CanonicalKeyQuerySet):
+    source_field = "identifier"
+    key_field = "identifier_key"
+
+
 class Estate(models.Model):
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="estates")
     name = models.CharField(max_length=200)
@@ -172,6 +181,9 @@ class Plot(models.Model):
             models.UniqueConstraint(fields=["estate", "plot_number"], name="uniq_plot_per_estate"),
             models.UniqueConstraint(fields=["estate", "plot_key"], name="uniq_plot_key_per_estate"),
             models.CheckConstraint(condition=~Q(plot_key=""), name="plot_key_not_blank"),
+            # The target of a sale's composite foreign key (Phase 3A): a sale can only carry its own company's plot.
+            # Always satisfiable, since id is unique.
+            models.UniqueConstraint(fields=["id", "company"], name="plot_id_company_uniq"),
         ]
 
     def save(self, *args, **kwargs):
@@ -180,6 +192,177 @@ class Plot(models.Model):
 
     def __str__(self):
         return f"{self.estate.name} / {self.plot_number}"
+
+
+class PropertyUnit(models.Model):
+    """A saleable property that is not land: an apartment, a house, a shop or an office (see
+    tracker/property_categories.py). Land stays a Plot. A unit is only ever created through the inventory
+    services (tracker/unit_inventory_services.py), never implicitly by a sale or an import, so every unit is
+    registered by construction and, unlike Plot, has no `inventory_registered` flag.
+
+    Availability is derived from sales, exactly as for plots (tracker/unit_status.py); nothing here stores a status.
+
+    underlying_plot links a HOUSE to the registered plot it stands on, one house per plot. A house with an
+    underlying plot is always sold together with it (a "package" sale), and the database enforces that through
+    `land_ref`: a stored generated column, `COALESCE(underlying_plot_id, 0)`, where 0 means "no land". A sale's
+    composite foreign key (sale_unit_land_company_fk, migration 0022) references (id, land_ref, company), so a sale can
+    only ever carry the plot its house is linked to, and the link cannot change while ANY sale, cancelled included,
+    references the unit.
+
+    The database also enforces, through the trigger tracker_unit_link_guard (migration 0022), that a house is linked
+    only to a plot of its own ESTATE and only to a plot that has NEVER had a sale of any status; and, through
+    tracker_sale_guard, that a plot with a linked house is never sold as land alone.
+
+    What the database does NOT enforce, and tracker/unit_inventory_services.py (_check_link) checks instead: that the
+    linked plot is in the same COMPANY as the unit and is registered. `manage.py check_inventory_integrity` reports a
+    link that breaks either."""
+
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="property_units")
+    estate = models.ForeignKey(Estate, on_delete=models.CASCADE, related_name="property_units")
+    category = models.CharField(max_length=30, choices=PropertyCategory.choices)
+    identifier = models.CharField(max_length=50)
+    # The canonical form of `identifier`; see Estate.name_key. Unique per estate among units. Uniqueness across
+    # plots AND units together is the job of InventoryIdentifier (below), maintained by PostgreSQL triggers.
+    identifier_key = models.CharField(
+        max_length=50 * MAX_CASEFOLD_GROWTH, default="", db_default="", blank=True, editable=False)
+    underlying_plot = models.OneToOneField(
+        Plot, null=True, blank=True, on_delete=models.PROTECT, related_name="built_unit")
+    land_ref = models.GeneratedField(
+        expression=Coalesce("underlying_plot", Value(0)), output_field=models.BigIntegerField(), db_persist=True)
+
+    # Attributes that are filtered, sorted or reported on across categories get real columns. Every one is optional.
+    block = models.CharField(max_length=50, blank=True)                       # the "B2" of APT-B2-04
+    floor = models.SmallIntegerField(null=True, blank=True)                   # 0 = ground, negative = basement
+    bedrooms = models.PositiveSmallIntegerField(null=True, blank=True)
+    bathrooms = models.PositiveSmallIntegerField(null=True, blank=True)
+    floor_area_sqm = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Optional, category-specific facts. Validated by tracker/property_categories.validate_details.
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = PropertyUnitQuerySet.as_manager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["estate", "identifier"], name="uniq_unit_per_estate"),
+            models.UniqueConstraint(fields=["estate", "identifier_key"], name="uniq_unit_key_per_estate"),
+            models.CheckConstraint(condition=~Q(identifier_key=""), name="unit_key_not_blank"),
+            # The target of a sale's composite foreign key (Phase 3A). Always satisfiable, since id is unique.
+            models.UniqueConstraint(fields=["id", "land_ref"], name="unit_id_land_ref_uniq"),
+            # The target of a sale's composite foreign key (Phase 3A): the sale's unit, that unit's linked plot, and
+            # the company must all agree. Always satisfiable, since id is unique.
+            models.UniqueConstraint(fields=["id", "land_ref", "company"], name="unit_id_land_ref_company_uniq"),
+            models.CheckConstraint(
+                condition=Q(underlying_plot__isnull=True) | Q(category__in=HOUSE_CATEGORIES),
+                name="unit_link_only_for_houses"),
+            models.CheckConstraint(
+                condition=Q(floor_area_sqm__isnull=True) | Q(floor_area_sqm__gt=0), name="unit_floor_area_positive"),
+        ]
+        indexes = [models.Index(fields=["company", "estate", "category"], name="unit_company_estate_cat_idx")]
+
+    def save(self, *args, **kwargs):
+        kwargs = sync_key_on_save(self, "identifier", "identifier_key", args, kwargs)
+        super().save(**kwargs)
+
+    def clean(self):
+        """Application-level rules that the database cannot (or, for the details, should not) enforce."""
+        errors = {}
+        if self.category:
+            try:
+                self.details = validate_details(self.category, self.details)
+            except DetailsValidationError as exc:
+                errors["details"] = [f"{key}: {message}" if key != "__all__" else message
+                                     for key, message in exc.errors.items()]
+            else:
+                missing = missing_required_fields(self.category, {
+                    "block": self.block, "floor": self.floor, "bedrooms": self.bedrooms,
+                    "bathrooms": self.bathrooms, "floor_area_sqm": self.floor_area_sqm})
+                for name in missing:
+                    errors[name] = ["This field is required for this category."]
+        if self.underlying_plot_id:
+            if not category_allows_underlying_plot(self.category):
+                errors["underlying_plot"] = ["Only a house can be linked to an underlying plot."]
+            else:
+                plot = self.underlying_plot
+                if plot.estate_id != self.estate_id or plot.company_id != self.company_id:
+                    errors["underlying_plot"] = ["The plot must belong to the same estate and company as the unit."]
+                elif not plot.inventory_registered:
+                    errors["underlying_plot"] = ["The plot must be a registered plot."]
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def label(self):
+        return self.identifier
+
+    def __str__(self):
+        return f"{self.estate.name} / {self.identifier}"
+
+
+class ReadOnlyRegistryError(RuntimeError):
+    """Raised on any attempt to write InventoryIdentifier through the ORM."""
+
+
+class InventoryIdentifierQuerySet(models.QuerySet):
+    """Every public way of writing through the ORM is refused. Reads are unrestricted."""
+
+    def _refuse(self, *args, **kwargs):
+        raise ReadOnlyRegistryError(
+            "InventoryIdentifier is maintained by PostgreSQL triggers on tracker_plot and tracker_propertyunit "
+            "and is read-only in Python. To repair a damaged registry use `manage.py check_inventory_integrity --fix`.")
+
+    create = bulk_create = bulk_update = update = update_or_create = get_or_create = delete = _refuse
+
+
+class InventoryIdentifier(models.Model):
+    """The shared identifier namespace: one row per Plot or PropertyUnit, keyed by (estate, canonical identifier).
+
+    Plot and PropertyUnit are separate tables, so no constraint on either can stop the same identifier being used
+    by a plot and a unit in one development. This table can: it holds one claim per saleable item, and its unique
+    constraint on (estate, identifier_key) is the guarantee, across every category and for concurrent writers.
+
+    WHO WRITES IT: only PostgreSQL triggers (migration 0020), never Python. An INSERT, an UPDATE of the key,
+    estate or company, or a DELETE on tracker_plot or tracker_propertyunit, by any route (save, bulk_create,
+    QuerySet.update, raw SQL), makes the matching change here in the same statement and transaction. A clash
+    therefore fails the statement with a unique violation of `inventory_identifier_unique_per_estate`. Because the
+    database owns it, application code running during a deploy (old or new) is covered too. The relations are
+    DO_NOTHING for the same reason: the ORM must not touch these rows when it deletes a plot or an estate.
+
+    On the SQLite fallback the table exists but is empty and unmaintained: there are no triggers there.
+
+    It does not replace Plot.plot_key or PropertyUnit.identifier_key; those remain the per-table keys and are the
+    source the triggers copy from."""
+
+    company = models.ForeignKey(Company, on_delete=models.DO_NOTHING, related_name="+")
+    estate = models.ForeignKey(Estate, on_delete=models.DO_NOTHING, related_name="+")
+    identifier_key = models.CharField(max_length=50 * MAX_CASEFOLD_GROWTH)
+    plot = models.OneToOneField(Plot, null=True, blank=True, on_delete=models.DO_NOTHING, related_name="identifier_claim")
+    unit = models.OneToOneField(
+        PropertyUnit, null=True, blank=True, on_delete=models.DO_NOTHING, related_name="identifier_claim")
+
+    objects = InventoryIdentifierQuerySet.as_manager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["estate", "identifier_key"], name="inventory_identifier_unique_per_estate"),
+            models.CheckConstraint(
+                condition=(Q(plot__isnull=False) & Q(unit__isnull=True)) | (Q(plot__isnull=True) & Q(unit__isnull=False)),
+                name="inventory_identifier_exactly_one_owner"),
+            models.CheckConstraint(condition=~Q(identifier_key=""), name="inventory_identifier_key_not_blank"),
+        ]
+
+    def save(self, *args, **kwargs):
+        InventoryIdentifierQuerySet._refuse(self)
+
+    def delete(self, *args, **kwargs):
+        InventoryIdentifierQuerySet._refuse(self)
+
+    @property
+    def owner(self):
+        return self.plot if self.plot_id else self.unit
+
+    def __str__(self):
+        return f"{self.estate_id}: {self.identifier_key} -> {'plot' if self.plot_id else 'unit'} {self.plot_id or self.unit_id}"
 
 
 class Buyer(models.Model):
@@ -199,7 +382,15 @@ class Sale(models.Model):
         CANCELLED = "cancelled", "Cancelled"
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="sales")
-    plot = models.ForeignKey(Plot, on_delete=models.PROTECT, related_name="sales")
+    # A sale carries a plot, a unit, or both (a "package": a house together with the plot it stands on). Plot is
+    # therefore nullable since Phase 3A. Every sale that exists today has a plot and no unit; nothing creates a unit
+    # sale until Phase 3B. The database (not this class) enforces which combinations are valid; see migration 0022.
+    plot = models.ForeignKey(Plot, null=True, on_delete=models.PROTECT, related_name="sales")
+    unit = models.ForeignKey("PropertyUnit", null=True, blank=True, on_delete=models.PROTECT, related_name="sales")
+    # COALESCE(plot_id, 0), where 0 means "no land": the other half of the composite foreign keys that tie a sale to
+    # its unit's linked plot (see PropertyUnit.land_ref). Generated by PostgreSQL; never written.
+    land_ref = models.GeneratedField(
+        expression=Coalesce("plot", Value(0)), output_field=models.BigIntegerField(), db_persist=True)
     buyer = models.ForeignKey(Buyer, on_delete=models.PROTECT, related_name="sales")
     price = models.DecimalField(max_digits=14, decimal_places=2)
     amount_paid = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"))
@@ -221,6 +412,13 @@ class Sale(models.Model):
                 fields=["plot"], condition=Q(status="active"), name="one_active_sale_per_plot"
             ),
             models.CheckConstraint(condition=Q(amount_paid__gte=0), name="sale_amount_paid_non_negative"),
+            # A unit can have only one ACTIVE sale, exactly like a plot. Cancelled sales do not block a resale.
+            models.UniqueConstraint(
+                fields=["unit"], condition=Q(status="active"), name="one_active_sale_per_unit"
+            ),
+            # A sale must sell something. (PostgreSQL adds this as NOT VALID and validates it in 0023.)
+            models.CheckConstraint(
+                condition=Q(plot__isnull=False) | Q(unit__isnull=False), name="sale_has_plot_or_unit"),
         ]
 
     @property
@@ -550,8 +748,8 @@ class InventoryEvent(models.Model):
     """Inventory audit history: who registered, renamed, edited or removed which estate or plot, and when.
     Rows are append-only: the app never edits or deletes them.
 
-    The estate and plot links are SET_NULL, and the name and label are copied into the row, so the history
-    survives the removal of a plot registered by mistake and the undo of an import that created the record.
+    The estate, plot and unit links are SET_NULL, and the name and labels are copied into the row, so the history
+    survives the removal of a plot or unit registered by mistake and the undo of an import that created the record.
     Estates and plots created by a sale or a spreadsheet import are recorded by those workflows (the sale
     history, the import batch), not here."""
 
@@ -562,12 +760,23 @@ class InventoryEvent(models.Model):
         PLOTS_BULK_REGISTERED = "plots_bulk_registered", "Plots registered in bulk"
         PLOT_RENAMED = "plot_renamed", "Plot renamed"
         PLOT_REMOVED = "plot_removed", "Plot removed"
+        # Units (apartments, houses, shops, offices): see tracker/unit_inventory_services.py.
+        UNIT_REGISTERED = "unit_registered", "Unit registered"
+        UNITS_BULK_REGISTERED = "units_bulk_registered", "Units registered in bulk"
+        UNIT_RENAMED = "unit_renamed", "Unit renamed"
+        UNIT_UPDATED = "unit_updated", "Unit details changed"
+        UNIT_REMOVED = "unit_removed", "Unit removed"
+        UNIT_LINKED = "unit_linked", "Unit linked to its plot"
+        UNIT_UNLINKED = "unit_unlinked", "Unit unlinked from its plot"
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="inventory_events")
     estate = models.ForeignKey(Estate, null=True, blank=True, on_delete=models.SET_NULL, related_name="inventory_events")
     plot = models.ForeignKey(Plot, null=True, blank=True, on_delete=models.SET_NULL, related_name="inventory_events")
+    unit = models.ForeignKey(
+        "PropertyUnit", null=True, blank=True, on_delete=models.SET_NULL, related_name="inventory_events")
     estate_name = models.CharField(max_length=200, blank=True)      # the estate's name when the event happened
     plot_label = models.CharField(max_length=50, blank=True)        # the plot number when the event happened
+    unit_label = models.CharField(max_length=50, blank=True)        # the unit's identifier when the event happened
     actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     action = models.CharField(max_length=30, choices=Action.choices)
     created_at = models.DateTimeField(auto_now_add=True)

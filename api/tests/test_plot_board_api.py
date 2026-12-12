@@ -1,7 +1,9 @@
 """GET /api/plot-board/?estate=<id>: what every role sees, what only view_sales roles see, and company isolation."""
 from datetime import date
 import json
+from unittest import skipUnless
 
+from django.db import IntegrityError, connection, transaction
 from django.test import override_settings
 from django.urls import reverse
 
@@ -166,17 +168,40 @@ class PlotBoardAccessTests(BoardBase):
 
 
 class PlotBoardIsolationTests(BoardBase):
-    """Cross-company mismatches the database does not forbid. They must never leak status across companies."""
+    """Company isolation of the board. Since migration 0022 the database forbids a sale whose company differs from its
+    plot's (sale_plot_company_fk), so the old tests that built that row can no longer exist. These cover what is left:
+    a refused row leaves nothing behind, and another company's legitimate rows never reach this board. (No valid
+    state can show the sale subquery's company filter at work; the constraint is what guarantees it.)"""
 
-    def test_a_sale_of_another_company_on_this_plot_does_not_make_it_sold_here(self):
+    @skipUnless(connection.vendor == "postgresql", "the composite foreign key exists only on PostgreSQL")
+    def test_after_the_database_refuses_a_foreign_sale_the_plot_is_still_available_for_every_role(self):
+        """Keeps the old test's per-role loop. Proves: the refused write left nothing behind, and every role still sees
+        the plot as available with no sale id."""
         plot = self.plot("A-1")
         buyer_b = Buyer.objects.create(company=self.b, full_name="Bayo Lawal")
-        foreign = Sale.objects.create(company=self.b, plot=plot, buyer=buyer_b, price=500, sale_date=date(2026, 1, 5))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Sale.objects.create(company=self.b, plot=plot, buyer=buyer_b, price=500, sale_date=date(2026, 1, 5))
+        self.assertFalse(Sale.objects.filter(plot=plot).exists())
         for role in sorted(ALL_ROLES):
             row = self.get(role).data["plots"][0]
             self.assertEqual(row["status"], "available", role)
-            self.assertNotIn(foreign.pk, [row.get("active_sale_id")])
-        self.assertEqual(self.get("md").data["plots"][0]["active_sale_id"], None)
+            self.assertIsNone(row.get("active_sale_id"), role)
+
+    def test_a_foreign_plot_sold_under_this_estate_is_invisible_to_every_role(self):
+        """A valid state (the database does not tie a plot's company to its estate's). Proves, at the API boundary and
+        for every role, that the other company's plot is not listed, does not change the count, and that neither its
+        sale id nor its buyer appears anywhere in the response."""
+        self.plot("A-1")
+        theirs = Plot.objects.create(company=self.b, estate=self.estate, plot_number="X-1")
+        buyer_b = Buyer.objects.create(company=self.b, full_name="Bayo Lawal")
+        foreign = Sale.objects.create(company=self.b, plot=theirs, buyer=buyer_b, price=500, sale_date=date(2026, 1, 5))
+        for role in sorted(ALL_ROLES):
+            body = self.get(role).data
+            self.assertEqual([r["plot_number"] for r in body["plots"]], ["A-1"], role)
+            self.assertEqual(body["count"], 1, role)
+            self.assertEqual(body["plots"][0]["status"], "available", role)
+            self.assertNotIn(foreign.pk, [r.get("active_sale_id") for r in body["plots"]], role)
+            self.assertNotIn("Bayo", json.dumps(body), role)
 
     def test_a_plot_of_another_company_under_this_estate_is_not_listed(self):
         self.plot("A-1")

@@ -34,7 +34,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, RestrictedError
 
 from .canonical import canonical_key
-from .models import Estate, InventoryEvent, Plot, Sale, SitePlan, SitePlanRegion
+from .models import Estate, InventoryEvent, Plot, PropertyUnit, Sale, SitePlan, SitePlanRegion
+from .property_categories import PropertyCategory
+from .sale_inventory import in_estate
 
 ESTATE_NAME_MAX = Estate._meta.get_field("name").max_length
 LOCATION_MAX = Estate._meta.get_field("location").max_length
@@ -71,6 +73,19 @@ class DuplicatePlot(InventoryConflict):
         super().__init__(
             f"Plot {plot.plot_number!r} already exists in {plot.estate.name}. Plot numbers are compared ignoring "
             "letter case and extra spaces.")
+
+
+class DuplicateIdentifier(InventoryConflict):
+    """The identifier is already used in this development by something of ANOTHER kind (a plot where a unit was
+    asked for, or the other way round). Plots and units share one identifier list per estate (the registry, migration
+    0020), so this is refused whichever came first. `.kind` is "plot" or "unit", `.pk` the holder's id."""
+
+    def __init__(self, kind, pk, label, estate_name, category=""):
+        self.kind, self.pk, self.label, self.category = kind, pk, label, category
+        what = "a plot" if kind == "plot" else f"a unit ({PropertyCategory(category).label.lower()})"
+        super().__init__(
+            f"{label!r} is already used in {estate_name} by {what}. Plot numbers and unit identifiers share one list "
+            "in each estate, compared ignoring letter case and extra spaces.")
 
 
 class PlotCapExceeded(InventoryConflict):
@@ -162,11 +177,13 @@ def _own(actor, company_id, what):
         raise PermissionDenied(f"{what} belongs to another company.")
 
 
-def _log(company_id, action, actor, *, estate=None, plot=None, estate_name="", plot_label="", changes=None, note=""):
+def _log(company_id, action, actor, *, estate=None, plot=None, unit=None, estate_name="", plot_label="",
+         unit_label="", changes=None, note=""):
     return InventoryEvent.objects.create(
-        company_id=company_id, estate=estate, plot=plot,
+        company_id=company_id, estate=estate, plot=plot, unit=unit,
         estate_name=estate_name or (estate.name if estate else ""),
         plot_label=plot_label or (plot.plot_number if plot else ""),
+        unit_label=unit_label or (unit.identifier if unit else ""),
         actor=actor, action=action, changes=changes or {}, note=note)
 
 
@@ -181,13 +198,44 @@ def _fetch_estate(estate, company, lock=False):
     return found
 
 
+def identifier_holder(estate, key, *, exclude_plot=None, exclude_unit=None):
+    """Whoever already uses this canonical key in the estate, as ("plot", Plot) or ("unit", PropertyUnit), or None.
+    Reads the two real tables rather than the registry, so it answers on every database (the registry's triggers
+    exist only on PostgreSQL); on PostgreSQL the registry is what makes the answer binding."""
+    plots = Plot.objects.filter(estate_id=estate.pk, plot_key=key)
+    if exclude_plot is not None:
+        plots = plots.exclude(pk=exclude_plot.pk)
+    plot = plots.first()
+    if plot is not None:
+        return "plot", plot
+    units = PropertyUnit.objects.filter(estate_id=estate.pk, identifier_key=key)
+    if exclude_unit is not None:
+        units = units.exclude(pk=exclude_unit.pk)
+    unit = units.first()
+    return ("unit", unit) if unit is not None else None
+
+
+def duplicate_from_holder(estate, holder):
+    """The DuplicatePlot or DuplicateIdentifier that describes `holder` (from identifier_holder)."""
+    kind, row = holder
+    if kind == "plot":
+        return DuplicatePlot(row)
+    return DuplicateIdentifier("unit", row.pk, row.identifier, estate.name, row.category)
+
+
 def plot_has_sales(plot):
     """True if the plot has EVER had a sale: active or cancelled."""
     return Sale.objects.filter(plot=plot).exists()
 
 
+def plot_has_unit(plot):
+    """True if a house is linked to this plot as the one standing on it (PropertyUnit.underlying_plot)."""
+    return PropertyUnit.objects.filter(underlying_plot=plot).exists()
+
+
 def estate_has_sales(estate):
-    return Sale.objects.filter(plot__estate=estate).exists()
+    """True if any sale, of a plot or of a unit, belongs to this estate (tracker/sale_inventory.py)."""
+    return Sale.objects.filter(in_estate(estate.pk)).exists()
 
 
 _PLAN_STATE_WORDS = {SitePlan.ACTIVE: "active", SitePlan.DRAFT: "draft", SitePlan.RETIRED: "replaced"}
@@ -290,6 +338,9 @@ def register_plot(company, actor, *, estate, plot_number):
     existing = Plot.objects.filter(estate=locked, plot_key=key).select_related("estate").first()
     if existing is not None:
         raise DuplicatePlot(existing)
+    held = identifier_holder(locked, key)
+    if held is not None:
+        raise duplicate_from_holder(locked, held)
     count = Plot.objects.filter(estate=locked).count()
     if count + 1 > max_plots_per_estate():
         raise PlotCapExceeded(max_plots_per_estate(), count, 1)
@@ -303,9 +354,12 @@ def register_plot(company, actor, *, estate, plot_number):
             )
     except IntegrityError:
         existing = Plot.objects.filter(estate=locked, plot_key=key).select_related("estate").first()
-        if existing is None:
+        if existing is not None:
+            raise DuplicatePlot(existing) from None
+        held = identifier_holder(locked, key)            # the registry refused it: a unit got in between
+        if held is None:
             raise
-        raise DuplicatePlot(existing) from None
+        raise duplicate_from_holder(locked, held) from None
     _log(company.pk, InventoryEvent.Action.PLOT_REGISTERED, actor, estate=locked, plot=plot,
          changes={"plot_number": [None, label]})
     return plot
@@ -326,7 +380,11 @@ def rename_plot(plot, actor, *, plot_number, reason=""):
              .exclude(pk=locked.pk).select_related("estate").first())
     if clash is not None:
         raise DuplicatePlot(clash)
-    note = _reason(reason) if (plot_has_sales(locked) or plot_is_mapped(locked)) else (reason or "").strip()
+    held = identifier_holder(locked.estate, canonical_key(new_label), exclude_plot=locked)
+    if held is not None:
+        raise duplicate_from_holder(locked.estate, held)
+    note = (_reason(reason) if (plot_has_sales(locked) or plot_is_mapped(locked) or plot_has_unit(locked))
+            else (reason or "").strip())
     locked.plot_number = new_label
     try:
         with transaction.atomic():
@@ -334,9 +392,12 @@ def rename_plot(plot, actor, *, plot_number, reason=""):
     except IntegrityError:
         clash = (Plot.objects.filter(estate_id=locked.estate_id, plot_key=canonical_key(new_label))
                  .exclude(pk=locked.pk).select_related("estate").first())
-        if clash is None:
+        if clash is not None:
+            raise DuplicatePlot(clash) from None
+        held = identifier_holder(locked.estate, canonical_key(new_label), exclude_plot=locked)
+        if held is None:
             raise
-        raise DuplicatePlot(clash) from None
+        raise duplicate_from_holder(locked.estate, held) from None
     _log(locked.company_id, InventoryEvent.Action.PLOT_RENAMED, actor, estate=locked.estate, plot=locked,
          changes={"plot_number": [old_label, new_label]}, note=note)
     return locked
@@ -356,6 +417,11 @@ def remove_plot(plot, actor, *, reason):
     if plot_has_sales(locked):
         raise RemovalBlocked(
             f"Plot {locked.plot_number!r} has sales history (cancelled sales count), so it cannot be removed.")
+    house = PropertyUnit.objects.filter(underlying_plot=locked).first()
+    if house is not None:
+        raise RemovalBlocked(
+            f"Plot {locked.plot_number!r} has a house linked to it ({house.identifier!r}), so it cannot be removed. "
+            "Unlink the house first.")
     mapped = plot_regions(locked)
     if mapped:
         replaced = any(r.site_plan.status == SitePlan.RETIRED for r in mapped)
@@ -452,6 +518,7 @@ class Classification:
     items: list = field(default_factory=list)
     existing_count: int = 0
     limit: int = 0
+    kind: str = "plot"                     # "plot" or "unit": what is being registered (names the summary key)
 
     def count(self, outcome):
         return sum(1 for item in self.items if item["outcome"] == outcome)
@@ -463,32 +530,50 @@ class Classification:
             "total": len(self.items), "new": new, "exists": self.count("exists"),
             "duplicate_in_request": self.count("duplicate_in_request"), "invalid": self.count("invalid"),
             "warnings": sum(1 for item in self.items if item["warnings"]),
-            "existing_plots": self.existing_count, "limit": self.limit,
+            f"existing_{self.kind}s": self.existing_count, "limit": self.limit,
             "cap_exceeded": self.existing_count + new > self.limit,
         }
 
 
-def classify_labels(estate, labels):
+def classify_labels(estate, labels, kind="plot"):
     """What each label would do in this estate right now. The ONE function both the preview and the commit use,
     so the two can never disagree about what a label means.
 
     Per label: new; exists (already registered, by canonical key: skipped); duplicate_in_request (the same key as
     an earlier label in this request: skipped); invalid (blank, too long, invisible characters: blocks the commit).
     A `new` label can also carry warnings (looks like another label apart from leading zeros); a warning never
-    changes the outcome. Reads only; takes no lock."""
-    existing = {key: (pk, number) for pk, number, key
+    changes the outcome. Reads only; takes no lock.
+
+    `kind` is "plot" (the default, and exactly the behaviour before units existed) or "unit". Plots and units share
+    one identifier list per estate, so a label held by EITHER is `exists`; the cap and the count are for `kind` only.
+    A unit item additionally carries `existing_unit` (the id when a unit holds the label)."""
+    existing = {key: ("plot", pk, number) for pk, number, key
                 in Plot.objects.filter(estate=estate).values_list("pk", "plot_number", "plot_key")}
+    plot_count = len(existing)
+    unit_count = 0
+    for pk, identifier, key, category in PropertyUnit.objects.filter(estate=estate).values_list(
+            "pk", "identifier", "identifier_key", "category"):
+        unit_count += 1
+        existing.setdefault(key, ("unit", pk, identifier, category))        # plots and units share one list
     loose_existing = defaultdict(list)
-    for key, (_, number) in existing.items():
-        loose_existing[_loose_key(key)].append((key, number))
-    result = Classification(existing_count=len(existing), limit=max_plots_per_estate())
+    for key, (holder_kind, _, number, *_rest) in existing.items():
+        loose_existing[_loose_key(key)].append((key, number, holder_kind))
+    if kind == "unit":
+        from .unit_inventory_services import clean_unit_label, max_units_per_estate    # the unit module imports this one
+        clean, result = clean_unit_label, Classification(
+            existing_count=unit_count, limit=max_units_per_estate(), kind="unit")
+    else:
+        clean, result = clean_plot_label, Classification(
+            existing_count=plot_count, limit=max_plots_per_estate())
     first_seen, loose_new = {}, defaultdict(list)
     for index, raw in enumerate(labels):
         item = {"index": index, "label": raw, "key": "", "outcome": "invalid", "message": "",
                 "existing_plot": None, "warnings": []}
+        if kind == "unit":
+            item["existing_unit"] = None
         result.items.append(item)
         try:
-            label = clean_plot_label(raw)
+            label = clean(raw)
         except ValueError as exc:
             item["message"] = str(exc)
             continue
@@ -499,15 +584,25 @@ def classify_labels(estate, labels):
             continue
         first_seen[key] = index
         if key in existing:
+            holder_kind, pk, _, *category = existing[key]
             item["outcome"] = "exists"
-            item["existing_plot"] = existing[key][0]
-            item["message"] = "Already registered in this estate."
+            if holder_kind == "plot":
+                item["existing_plot"] = pk
+                item["message"] = ("Already registered in this estate." if kind == "plot" else
+                                   "Already used in this estate by a plot; plots and units share one list.")
+            else:
+                if kind == "unit":
+                    item["existing_unit"] = pk
+                    item["message"] = "Already registered in this estate."
+                else:
+                    item["message"] = (f"Already used in this estate by a unit "
+                                       f"({PropertyCategory(category[0]).label.lower()}); plots and units share one list.")
             continue
         item["outcome"] = "new"
         loose = _loose_key(key)
-        for other_key, number in loose_existing.get(loose, []):
+        for other_key, number, holder_kind in loose_existing.get(loose, []):
             if other_key != key:
-                item["warnings"].append(f"Looks like the existing plot {number!r}, apart from leading zeros.")
+                item["warnings"].append(f"Looks like the existing {holder_kind} {number!r}, apart from leading zeros.")
         for other_label in loose_new.get(loose, []):
             item["warnings"].append(f"Looks like {other_label!r} in this request, apart from leading zeros.")
         loose_new[loose].append(label)

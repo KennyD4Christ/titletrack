@@ -4,9 +4,12 @@ from rest_framework import serializers
 
 from api.permissions import can
 from api.serializers.reference import BuyerSerializer
-from tracker.models import Buyer, DocumentType, Estate, Obligation, Payment, Sale, SaleDocument, SaleEvent
+from tracker.models import (
+    Buyer, DocumentType, Estate, Obligation, Payment, PropertyUnit, Sale, SaleDocument, SaleEvent,
+)
 from tracker.sale_document_services import REFERENCE_LIMIT, SaleDocumentError, _issue_date, _reference
-from tracker.services import _clean_text
+from tracker.sale_inventory import estate_id_of, estate_name_of, plot_number_of
+from tracker.services import SALE_PACKAGE, SALE_PLOT, SALE_TYPES, SALE_UNIT, _clean_text, reinstatement_blocker
 
 _datetime = serializers.DateTimeField().to_representation
 
@@ -27,9 +30,11 @@ class SaleDeskListSerializer(serializers.ModelSerializer):
     """One row of the Sales page. Needs a queryset annotated with obligations_total / obligations_open."""
     buyer_name = serializers.CharField(source="buyer.full_name", read_only=True)
     buyer_phone = serializers.CharField(source="buyer.phone", read_only=True)
-    plot_number = serializers.CharField(source="plot.plot_number", read_only=True)
-    estate = serializers.IntegerField(source="plot.estate_id", read_only=True)
-    estate_name = serializers.CharField(source="plot.estate.name", read_only=True)
+    # A sale holds a plot, a unit, or both. These three keep their names and are always present: null for a unit-only
+    # sale's plot_number, and the estate comes from whichever it holds (tracker/sale_inventory.py).
+    plot_number = serializers.SerializerMethodField()
+    estate = serializers.SerializerMethodField()
+    estate_name = serializers.SerializerMethodField()
     is_fully_paid = serializers.BooleanField(read_only=True)
     balance_due = serializers.SerializerMethodField()
     obligations_total = serializers.IntegerField(read_only=True)
@@ -43,6 +48,15 @@ class SaleDeskListSerializer(serializers.ModelSerializer):
             "cancelled_at", "cancel_reason", "obligations_total", "obligations_open",
         ]
         read_only_fields = fields
+
+    def get_plot_number(self, obj):
+        return plot_number_of(obj)
+
+    def get_estate(self, obj):
+        return estate_id_of(obj)
+
+    def get_estate_name(self, obj):
+        return estate_name_of(obj)
 
     def get_balance_due(self, obj):
         return _money(max(obj.price - obj.amount_paid, Decimal("0")))
@@ -105,7 +119,8 @@ class SaleDeskDetailSerializer(SaleDeskListSerializer):
         """What the screen may offer this person for this sale: role AND the sale's state."""
         user = self.context["request"].user
         active = obj.status == Sale.Status.ACTIVE
-        resold = (not active) and Sale.objects.filter(plot_id=obj.plot_id, status=Sale.Status.ACTIVE).exists()
+        # The same read-only question reinstate_sale asks, so the button and the service cannot disagree.
+        resold = (not active) and reinstatement_blocker(obj) is not None
         return {
             "record_payment": can(user, "record_payment") and active and obj.amount_paid < obj.price,
             "reverse_payment": can(user, "reverse_payment") and active,
@@ -167,11 +182,24 @@ class SaleCreateDocumentSerializer(serializers.Serializer):
 class SaleCreateSerializer(serializers.Serializer):
     """Add a sale. Amounts are taken as text and checked by tracker/services.py, the one place with the rules.
 
+    THREE KINDS OF SALE, chosen by `sale_type` (Phase 3C):
+      plot     land alone. `plot_number` is required (and `estate` or `estate_name`), exactly as before. This is the
+               default when no `unit` is sent, so every existing client keeps working unchanged.
+      unit     `unit` (the id of a PropertyUnit) and `estate`; no `plot_number`. An apartment, a shop, an office, or a
+               house that is not linked to a plot.
+      package  `unit` (the id of a house linked to a plot) and `estate`; `plot_number` is optional and, if sent, must
+               be the number of the plot the house stands on. The sale holds both the house and that plot.
+    `sale_type` is REQUIRED whenever `unit` is sent: what the price covers must never be guessed. The unit rules
+    that depend on the current state (available, linked, estate) are checked by the service, under locks, and answer
+    409 or 400 there.
+
     `documents` is optional. Omitted or [] creates the sale exactly as before; a non-empty list creates it
-    document-managed with exactly those documents (null is refused)."""
+    document-managed with exactly those documents (null is refused). It works the same for every kind of sale."""
+    sale_type = serializers.ChoiceField(choices=SALE_TYPES, required=False)
     estate = serializers.PrimaryKeyRelatedField(queryset=Estate.objects.none(), required=False)
     estate_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
-    plot_number = serializers.CharField(max_length=50)
+    unit = serializers.PrimaryKeyRelatedField(queryset=PropertyUnit.objects.none(), required=False)
+    plot_number = serializers.CharField(max_length=50, required=False)
     buyer = serializers.PrimaryKeyRelatedField(queryset=Buyer.objects.none(), required=False)
     buyer_name = serializers.CharField(required=False, allow_blank=True, max_length=200)
     phone = serializers.CharField(required=False, allow_blank=True, max_length=40)
@@ -185,13 +213,46 @@ class SaleCreateSerializer(serializers.Serializer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         company_id = self.context["request"].user.company_id
-        # Another company's estate or buyer simply does not exist as a valid choice.
+        # Another company's estate, unit or buyer simply does not exist as a valid choice.
         self.fields["estate"].queryset = Estate.objects.filter(company_id=company_id)
+        self.fields["unit"].queryset = PropertyUnit.objects.filter(company_id=company_id)
         self.fields["buyer"].queryset = Buyer.objects.filter(company_id=company_id)
         # Likewise another company's document type does not exist as a choice. An INACTIVE type of the caller's
         # own company is a valid choice here and is refused (409) by add_document.
         self.fields["documents"].child.fields["document_type"].queryset = DocumentType.objects.filter(
             company_id=company_id)
+        # A plot number is required for a plot sale: a missing one is then reported together with every other field
+        # problem, in DRF's usual words, exactly as before. It is not required when a unit is being sold (a unit is
+        # named, or the sale_type says unit or package); validate() then says what is missing instead.
+        data = kwargs.get("data")
+        selling_a_unit = hasattr(data, "get") and (
+            data.get("unit") not in (None, "") or data.get("sale_type") in (SALE_UNIT, SALE_PACKAGE))
+        self.fields["plot_number"].required = not selling_a_unit
+
+    def validate(self, attrs):
+        unit = attrs.get("unit")
+        kind = attrs.get("sale_type")
+        problems = {}
+        if kind is None:
+            if unit is not None:
+                problems["sale_type"] = ["Say what is being sold: 'unit' (a unit on its own) or 'package' "
+                                         "(a house together with its plot)."]
+            kind = SALE_PLOT
+        if kind == SALE_PLOT:
+            if unit is not None:
+                problems["unit"] = ["A plot sale cannot include a unit. Use sale_type 'unit' or 'package'."]
+        else:
+            if unit is None:
+                problems["unit"] = ["This field is required for a unit or package sale."]
+            if attrs.get("estate") is None:
+                problems["estate"] = ["This field is required for a unit or package sale."]
+            if kind == SALE_UNIT and _clean_text(attrs.get("plot_number", "")):
+                problems["plot_number"] = ["A unit sold on its own does not take a plot number. To sell a house "
+                                           "with its plot, use sale_type 'package'."]
+        if problems:
+            raise serializers.ValidationError(problems)
+        attrs["sale_type"] = kind
+        return attrs
 
 
 class PaymentCreateSerializer(serializers.Serializer):

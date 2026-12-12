@@ -1,3 +1,4 @@
+from django_filters import rest_framework as df
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -9,6 +10,7 @@ from api.serializers.reference import (
 )
 from tracker import services
 from tracker.models import Buyer, Department, Estate, Plot, Sale, User
+from tracker.sale_inventory import in_estate
 
 
 class ReferenceViewSet(CompanyScopedMixin, viewsets.ReadOnlyModelViewSet):
@@ -41,10 +43,23 @@ class UserViewSet(ReferenceViewSet):
     serializer_class = UserLiteSerializer
 
 
+class SaleFilter(df.FilterSet):
+    status = df.ChoiceFilter(field_name="status", choices=Sale.Status.choices)
+    # The parameter keeps its name; it now means "the sale's estate": its plot's, else its unit's.
+    plot__estate = df.NumberFilter(method="filter_estate")
+
+    class Meta:
+        model = Sale
+        fields = []
+
+    def filter_estate(self, qs, name, value):
+        return qs.filter(in_estate(value))
+
+
 class SaleViewSet(ReferenceViewSet):
     queryset = Sale.objects.select_related("plot", "buyer").order_by("-sale_date", "-id")
     serializer_class = SaleSerializer
-    filterset_fields = ["status", "plot__estate"]
+    filterset_class = SaleFilter
     required_actions = {
         "list": "view_reference", "retrieve": "view_reference",
         "cancel": "manage_sales", "reinstate": "manage_sales",

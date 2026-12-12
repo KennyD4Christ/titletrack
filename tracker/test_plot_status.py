@@ -1,6 +1,8 @@
 """tracker/plot_status.py: availability derived from sales, and kept inside the plot's own company."""
 from datetime import date
+from unittest import skipUnless
 
+from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 
 from tracker import inventory_services as inv
@@ -90,12 +92,37 @@ class PlotStatusTests(TestCase):
         self.assertEqual([p.plot_number for p in plot_status.plots_with_status(self.estate)],
                          ["A-1", "A-10", "a-2", "b-2"])
 
-    def test_a_sale_carrying_another_companys_id_never_shows_on_this_plot(self):
+    # --- tenant isolation. sale_plot_company_fk (migration 0022) makes a sale of one company on another company's
+    # plot impossible, so no VALID state lets an unscoped sale subquery differ from the scoped one: the company
+    # filter in plots_with_status is defence in depth that no test can exercise by itself. What can be tested is (1)
+    # that the database refuses the row, and (2) that another company's legitimate sale never reaches this board.
+
+    @skipUnless(connection.vendor == "postgresql", "the composite foreign key exists only on PostgreSQL")
+    def test_the_database_refuses_a_sale_whose_company_differs_from_its_plots(self):
+        """It replaces the old test that built exactly this row to prove the board ignores it. Proves: the refusal is
+        the named constraint (not some other error), the refused row leaves nothing behind, and the board is
+        unaffected. Does not prove anything about the query's scoping."""
         plot = self.plot("A-1")
         buyer_b = Buyer.objects.create(company=self.b, full_name="Bayo Lawal")
-        Sale.objects.create(company=self.b, plot=plot, buyer=buyer_b, price=1000, sale_date=date(2026, 1, 5))
+        with self.assertRaises(IntegrityError) as caught, transaction.atomic():
+            Sale.objects.create(company=self.b, plot=plot, buyer=buyer_b, price=1000, sale_date=date(2026, 1, 5))
+        self.assertEqual(caught.exception.__cause__.diag.constraint_name, "sale_plot_company_fk")
+        self.assertFalse(Sale.objects.filter(plot=plot).exists())
         self.assertEqual(self.board()["A-1"], ("available", None, None))
-        self.assertEqual(Sale.objects.filter(plot=plot, status="active").count(), 1)       # it really exists
+
+    def test_another_companys_plot_under_this_estate_and_its_own_sale_never_reach_this_board(self):
+        """A valid state: the database does not tie a plot's company to its estate's, and the foreign sale is
+        legitimate (same company as its plot). Proves the board, which is for this company, neither lists that plot
+        nor exposes its sale, and that this company's own plot is unaffected."""
+        self.plot("A-1")
+        theirs = Plot.objects.create(company=self.b, estate=self.estate, plot_number="X-1")
+        buyer_b = Buyer.objects.create(company=self.b, full_name="Bayo Lawal")
+        foreign = Sale.objects.create(company=self.b, plot=theirs, buyer=buyer_b, price=1000, sale_date=date(2026, 1, 5))
+        self.assertTrue(Sale.objects.filter(plot=theirs, status="active").exists(), "the foreign sale really exists")
+        board = self.board()
+        self.assertEqual(sorted(board), ["A-1"])
+        self.assertEqual(board["A-1"], ("available", None, None))
+        self.assertNotIn(foreign.pk, [row[2] for row in board.values()])
 
     def test_a_plot_of_another_company_under_this_estate_is_not_listed(self):
         self.plot("A-1")

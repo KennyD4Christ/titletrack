@@ -12,7 +12,8 @@ from api.serializers.inventory import (
 )
 from api.serializers.reference import EstateSerializer, PlotSerializer
 from tracker import inventory_services as inv
-from tracker.models import Estate, Plot
+from tracker import unit_inventory_services as unit_inv
+from tracker.models import Estate, Plot, PropertyUnit
 
 
 def _refusal(exc):
@@ -24,6 +25,11 @@ def _refusal(exc):
         body = {"detail": str(exc), "existing_plot": {"id": exc.plot.pk, "plot_number": exc.plot.plot_number}}
     elif isinstance(exc, inv.StalePreview):
         body = {"detail": str(exc), "preview": exc.preview}
+    elif isinstance(exc, inv.DuplicateIdentifier):
+        body = {"detail": str(exc), "existing": {"kind": exc.kind, "id": exc.pk, "identifier": exc.label,
+                                                 "category": exc.category or None}}
+    elif isinstance(exc, unit_inv.UnitCapExceeded):
+        body = {"detail": str(exc), "limit": exc.limit, "existing": exc.existing, "requested": exc.requested}
     elif isinstance(exc, inv.PlotCapExceeded):
         body = {"detail": str(exc), "limit": exc.limit, "existing": exc.existing, "requested": exc.requested}
     elif isinstance(exc, inv.InventoryConflict):
@@ -43,7 +49,7 @@ def refusals(method):
             return method(self, request, *args, **kwargs)
         except (ValueError, inv.InventoryConflict) as exc:
             return _refusal(exc)
-        except (Estate.DoesNotExist, Plot.DoesNotExist):
+        except (Estate.DoesNotExist, Plot.DoesNotExist, PropertyUnit.DoesNotExist):
             raise NotFound() from None
 
     return wrapper

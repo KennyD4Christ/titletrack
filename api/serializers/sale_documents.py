@@ -4,6 +4,7 @@ from rest_framework import serializers
 from api.permissions import can
 from tracker.models import DocumentType, Obligation, Sale, SaleDocument
 from tracker.sale_document_services import REASON_LIMIT, REFERENCE_LIMIT
+from tracker.sale_inventory import estate_name_of, plot_number_of
 
 OWED, ISSUED, NOT_APPLICABLE = (
     SaleDocument.State.OWED, SaleDocument.State.ISSUED, SaleDocument.State.NOT_APPLICABLE)
@@ -41,8 +42,8 @@ class SaleDocumentSerializer(serializers.ModelSerializer):
     obligation (with its owner) and the people named, so a list costs a fixed number of queries."""
     sale_status = serializers.CharField(source="sale.status", read_only=True)
     buyer_name = serializers.CharField(source="sale.buyer.full_name", read_only=True)
-    plot_number = serializers.CharField(source="sale.plot.plot_number", read_only=True)
-    estate_name = serializers.CharField(source="sale.plot.estate.name", read_only=True)
+    plot_number = serializers.SerializerMethodField()          # null for a unit-only sale
+    estate_name = serializers.SerializerMethodField()          # the sale's estate: its plot's, else its unit's
     name = serializers.CharField(source="name_snapshot", read_only=True)
     catalogue_name = serializers.CharField(source="document_type.name", read_only=True)
     display_status = serializers.SerializerMethodField()
@@ -64,6 +65,12 @@ class SaleDocumentSerializer(serializers.ModelSerializer):
             "obligation_status", "due_date", "owner_name", "added_by_name", "added_at", "can",
         ]
         read_only_fields = fields
+
+    def get_plot_number(self, obj):
+        return plot_number_of(obj.sale)
+
+    def get_estate_name(self, obj):
+        return estate_name_of(obj.sale)
 
     def get_display_status(self, obj):
         return display_status(obj)

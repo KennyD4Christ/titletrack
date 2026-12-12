@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from . import computed, services
 from .models import Obligation, ObligationType, Sale
+from .sale_inventory import estate_id_expr, estate_name_expr, select_related_paths
 
 DUE_SOON_DAYS = 7
 AWAITING = Obligation.Status.AWAITING_EXTERNAL
@@ -56,16 +57,18 @@ def exposure_summary(company, today=None):
 def by_estate(company, today=None):
     today, _ = _now_today(today)
     open_qs = services.open_obligations(company)
+    # A sale's estate is its plot's, or for a unit-only sale its unit's (tracker/sale_inventory.py).
     money = (services.exposure_sales(company)
-             .values("plot__estate_id", "plot__estate__name")
+             .annotate(est_id=estate_id_expr(), est_name=estate_name_expr())
+             .values("est_id", "est_name")
              .annotate(amount=Sum("amount_paid"), sales=Count("id"), buyers=Count("buyer", distinct=True)))
-    work = {r["sale__plot__estate_id"]: r for r in open_qs.values("sale__plot__estate_id").annotate(
+    work = {r["est_id"]: r for r in open_qs.annotate(est_id=estate_id_expr("sale__")).values("est_id").annotate(
         open_obligations=Count("id"), overdue=Count("id", filter=Q(due_date__lt=today)), oldest=Min("started_on"))}
     rows = []
     for r in money:
-        w = work.get(r["plot__estate_id"], {})
+        w = work.get(r["est_id"], {})
         rows.append({
-            "estate_id": r["plot__estate_id"], "estate": r["plot__estate__name"], "amount": r["amount"] or Decimal("0"),
+            "estate_id": r["est_id"], "estate": r["est_name"], "amount": r["amount"] or Decimal("0"),
             "buyers": r["buyers"], "sales": r["sales"], "open_obligations": w.get("open_obligations", 0),
             "overdue": w.get("overdue", 0),
             "oldest_days": (today - w["oldest"]).days if w.get("oldest") else None,
@@ -119,7 +122,7 @@ def delay_reasons(company, limit=8):
 
 def oldest_cases(company, limit=10):
     return (services.open_obligations(company)
-            .select_related("sale__buyer", "sale__plot__estate", "obligation_type", "owner", "department")
+            .select_related("sale__buyer", *select_related_paths("sale__"), "obligation_type", "owner", "department")
             .order_by("started_on", "id")[:limit])
 
 
