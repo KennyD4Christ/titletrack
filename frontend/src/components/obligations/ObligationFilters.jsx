@@ -24,7 +24,7 @@ export default function ObligationFilters({ filters, estates = [], types = [], u
     <form className="filters" onSubmit={(e) => { e.preventDefault(); onChange({ q: text.trim() }); }} role="search">
       <label>
         Search
-        <input type="search" value={text} placeholder="Buyer, plot or external party" onChange={(e) => setText(e.target.value)} />
+        <input type="search" value={text} placeholder="Buyer, plot, unit or external party" onChange={(e) => setText(e.target.value)} />
       </label>
       <label>
         Status

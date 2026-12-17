@@ -22,11 +22,15 @@ import estates from "./fixtures/estates.json";
 import obligationTypes from "./fixtures/obligation_types.json";
 import users from "./fixtures/users.json";
 import queue from "./fixtures/queue.json";
+import inventoryMd from "./fixtures/dashboard_inventory_md_gate_off.json";
+import inventoryViewer from "./fixtures/dashboard_inventory_viewer_gate_off.json";
 
 export const fixtures = {
   me: { md: meMd, manager: meManager, staff: meStaff, sales: meSales, viewer: meViewer },
   home: { md: homeMd, manager: homeManager, staff: homeStaff, sales: homeSales, viewer: homeViewer },
   obligationsList, obligationDetail, obligationEvents, estates, obligationTypes, users, queue,
+  // What GET /api/dashboard/inventory/ answers with the property-unit feature off (the default): plots only.
+  dashboardInventory: { md: inventoryMd, manager: inventoryMd, viewer: inventoryViewer, staff: inventoryViewer, sales: inventoryViewer },
 };
 
 export const json = (body, status = 200) =>
@@ -53,6 +57,7 @@ export function baseRoutes(role = "md", extra = {}) {
   return {
     "GET /api/auth/me/": fixtures.me[role],
     "GET /api/dashboard/home/": fixtures.home[role],
+    "GET /api/dashboard/inventory/": fixtures.dashboardInventory[role],
     "GET /api/estates/": fixtures.estates,
     "GET /api/obligation-types/": fixtures.obligationTypes,
     "GET /api/users/": fixtures.users,

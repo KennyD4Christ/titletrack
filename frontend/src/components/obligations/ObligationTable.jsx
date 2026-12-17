@@ -3,6 +3,7 @@ import AgeBadge from "../common/AgeBadge.jsx";
 import StaleBadge from "../common/StaleBadge.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
 import { formatDate } from "../../utils/format.js";
+import { placeLine } from "../../utils/saleInventory.js";
 
 /** `onUpdate(row)` adds an Update button on rows the person may edit.
  *  `selection = { selected: Set, onToggle(id), onToggleAll(ids, on) }` adds checkboxes for bulk actions. */
@@ -37,7 +38,7 @@ export default function ObligationTable({ rows, showOwner = true, onUpdate, sele
               ) : null}
               <td>
                 <Link to={`/obligations/${r.id}`}>{r.buyer_name}</Link>
-                <div className="muted small">{r.estate_name} · {r.plot_number}</div>
+                <div className="muted small">{placeLine(r)}</div>
               </td>
               <td>{r.type_name}</td>
               <td>

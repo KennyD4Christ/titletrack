@@ -1,15 +1,16 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.utils import timezone
-from rest_framework import viewsets
+from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from api.permissions import ActionPermission
+from api.permissions import ActionPermission, can
 from api.serializers.obligations import ObligationListSerializer
-from tracker import reports, services
+from tracker import inventory_summary, reports, services
 
 FULL_DASHBOARD_ROLES = ("md", "manager", "viewer")        # roles allowed the company-wide dashboard (view_dashboard)
 
@@ -54,7 +55,7 @@ class DashboardViewSet(viewsets.ViewSet):
     required_actions = {
         "home": "view_home", "attention": "view_dashboard", "exposure": "view_dashboard", "ageing": "view_dashboard",
         "by_estate": "view_dashboard", "by_type": "view_dashboard", "delay_reasons": "view_dashboard",
-        "oldest": "view_dashboard", "workload": "view_dashboard",
+        "oldest": "view_dashboard", "workload": "view_dashboard", "inventory": "view_dashboard",
     }
 
     def _company(self, request):
@@ -118,6 +119,17 @@ class DashboardViewSet(viewsets.ViewSet):
         raw = str(request.query_params.get("limit", "10"))
         limit = min(max(int(raw), 1), 50) if raw.isdigit() else 10
         return Response(oldest_payload(request, self._company(request), limit))
+
+    @action(detail=False, methods=["get"])
+    def inventory(self, request):
+        """Plots and units, counted separately (never one total): available and sold, with the part-paid and
+        fully-paid split only for a role that may see sales. Units appear only while PROPERTY_UNITS_ENABLED is on."""
+        data = inventory_summary.summary(
+            self._company(request), include_payment=can(request.user, "view_sales"),
+            units_enabled=bool(getattr(settings, "PROPERTY_UNITS_ENABLED", False)))
+        response = Response({"as_of": serializers.DateTimeField().to_representation(timezone.now()), **data})
+        response["Cache-Control"] = "private, no-cache"          # live, permission-dependent data
+        return response
 
     @action(detail=False, methods=["get"])
     def workload(self, request):

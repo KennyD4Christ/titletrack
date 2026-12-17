@@ -11,6 +11,7 @@ from api.serializers.sale_documents import (
 )
 from tracker import sale_document_services as documents
 from tracker.models import Obligation, Sale, SaleDocument
+from tracker.sale_inventory import select_related_paths
 from tracker.services import SaleStateError
 
 TRUE, FALSE = ("1", "true", "yes"), ("0", "false", "no")
@@ -34,7 +35,7 @@ class SaleDocumentViewSet(CompanyScopedMixin, mixins.ListModelMixin, mixins.Retr
     set; asking for one sale shows it whatever its status."""
     queryset = (
         SaleDocument.objects
-        .select_related("sale__buyer", "sale__plot__estate", "document_type", "obligation__owner",
+        .select_related("sale__buyer", *select_related_paths("sale__"), "document_type", "obligation__owner",
                         "issued_by", "not_applicable_by", "added_by")
         .order_by("sale_id", "name_snapshot", "id"))
     serializer_class = SaleDocumentSerializer

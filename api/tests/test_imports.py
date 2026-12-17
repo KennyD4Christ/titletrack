@@ -127,6 +127,41 @@ class ImportFlowTests(ImportApiBase):
         self.assertEqual(r.status_code, 409)
         self.assertEqual(Sale.objects.count(), 1)
 
+    def test_every_importable_row_taken_after_the_dry_run_is_a_409_with_the_reason_not_a_400(self):
+        from tracker.models import Buyer, Estate, Plot
+        pk = self.to_validated()                                  # rows 12 and 13 are importable, 14 is not
+        estate = Estate.objects.create(company=self.co, name="Green Valley")
+        for number in ("12", "13"):
+            plot = Plot.objects.create(company=self.co, estate=estate, plot_number=number)
+            services.create_sale(self.co, plot, Buyer.objects.create(company=self.co, full_name="Late"), 5, D(2026, 1, 1).date())
+        r = self.post("import-commit", pk, {"confirm": True})
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn("none of the 2 row(s) that could be imported can be imported now", r.data["detail"])
+        self.assertIn("2 now conflict with existing records", r.data["detail"])
+        self.assertEqual(Sale.objects.count(), 2)                 # only the two test sales: nothing imported
+        self.assertEqual(ImportBatch.objects.get(pk=pk).status, ImportBatch.Status.VALIDATED)
+
+    def test_every_importable_row_colliding_with_a_unit_after_the_dry_run_is_a_409(self):
+        from tracker.models import Estate, PropertyUnit
+        pk = self.to_validated()
+        estate = Estate.objects.create(company=self.co, name="Green Valley")
+        for ident in ("12", "13"):
+            PropertyUnit.objects.create(company=self.co, estate=estate, category="shop", identifier=ident)
+        r = self.post("import-commit", pk, {"confirm": True})
+        self.assertEqual(r.status_code, 409, r.data)
+        self.assertIn("property unit with the same identifier", r.data["detail"])
+        self.assertEqual(Sale.objects.count(), 0)
+        self.assertEqual(ImportBatch.objects.get(pk=pk).status, ImportBatch.Status.VALIDATED)
+
+    def test_a_batch_that_was_never_importable_still_gets_the_generic_400(self):
+        pk = self.upload(make_xlsx([["Green Valley", 14, "Chidi Eze", "+1+1", 5, D(2026, 3, 1), None, None, None, None]])).data["id"]
+        self.post("import-mapping", pk, {"mapping": MAPPING})
+        self.post("import-status-mapping", pk, {"status_mapping": STATUS_MAPPING})
+        self.assertEqual(self.post("import-dry-run", pk).data["summary"]["can_commit"], False)
+        r = self.post("import-commit", pk, {"confirm": True})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.data["detail"], "Nothing can be imported yet: fix the mapping or map every status value.")
+
     def test_undo_blocked_after_edit_returns_409_with_reasons(self):
         pk = self.to_validated()
         self.post("import-commit", pk, {"confirm": True})

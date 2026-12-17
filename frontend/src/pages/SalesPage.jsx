@@ -7,17 +7,21 @@ import { useRefreshAfterSave } from "../hooks/useRefreshAfterSave.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { can } from "../utils/permissions.js";
 import { formatDate } from "../utils/format.js";
+import { saleTitle } from "../utils/saleInventory.js";
 import PageHeader from "../components/layout/PageHeader.jsx";
 import SaleFilters from "../components/sales/SaleFilters.jsx";
 import AddSaleModal from "../components/sales/AddSaleModal.jsx";
 import Pagination from "../components/obligations/Pagination.jsx";
 import Money from "../components/common/Money.jsx";
+import ExportButton from "../components/common/ExportButton.jsx";
 import LoadingState from "../components/common/LoadingState.jsx";
 import ErrorState from "../components/common/ErrorState.jsx";
 import EmptyState from "../components/common/EmptyState.jsx";
 
 const PAGE_SIZE = 25;
-const FILTER_KEYS = ["q", "status", "estate", "fully_paid", "page"];
+const FILTER_KEYS = ["q", "status", "estate", "fully_paid", "sale_kind", "page"];
+// What the CSV export is told: the filters on screen, never the page (the file holds every matching sale).
+const EXPORT_FILTER_KEYS = FILTER_KEYS.filter((key) => key !== "page");
 
 function SaleTable({ rows }) {
   return (
@@ -25,7 +29,7 @@ function SaleTable({ rows }) {
       <table>
         <thead>
           <tr>
-            <th>Buyer</th><th>Estate and plot</th><th className="num">Price</th><th className="num">Paid</th>
+            <th>Buyer</th><th>Estate and property</th><th className="num">Price</th><th className="num">Paid</th>
             <th className="num">Balance due</th><th>Documents</th><th>Sale date</th><th>Status</th>
           </tr>
         </thead>
@@ -38,7 +42,7 @@ function SaleTable({ rows }) {
               </td>
               <td>
                 {r.estate_name}
-                <div className="muted small">{`Plot ${r.plot_number}`}</div>
+                <div className="muted small">{saleTitle(r)}</div>
               </td>
               <td className="num"><Money value={r.price} full /></td>
               <td className="num"><Money value={r.amount_paid} full /></td>
@@ -85,6 +89,9 @@ export default function SalesPage() {
     setParams(next);
   }
 
+  const exportParams = Object.fromEntries(Object.entries(filters).filter(([k]) => EXPORT_FILTER_KEYS.includes(k)));
+  const mayExport = can(user, "export") && can(user, "view_sales");
+
   let body;
   if (query.isPending) body = <LoadingState />;
   else if (query.isError) body = <ErrorState error={query.error} onRetry={() => query.refetch()} />;
@@ -103,9 +110,17 @@ export default function SalesPage() {
       <PageHeader
         title="Sales"
         subtitle="Who bought what, what they have paid, and which documents they are owed."
-        actions={can(user, "add_sale")
-          ? <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add sale</button>
-          : null}
+        actions={mayExport || can(user, "add_sale") ? (
+          <>
+            <ExportButton
+              path="/api/exports/sales/" params={exportParams} label="Download CSV" fallbackName="titletrack-sales.csv"
+              needs={["view_sales"]} className="btn"
+              title="Downloads every sale that matches the filters above, not only this page." />
+            {can(user, "add_sale")
+              ? <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add sale</button>
+              : null}
+          </>
+        ) : null}
       />
       <SaleFilters filters={filters} estates={reference.estates} onChange={update} onClear={() => setParams(new URLSearchParams())} />
       <section className="card">{body}</section>

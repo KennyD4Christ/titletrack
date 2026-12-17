@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, ValidationError
@@ -5,7 +6,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.permissions import ActionPermission, can
-from api.serializers.plot_board import PlotBoardPublicSerializer, PlotBoardSalesSerializer
+from api.serializers.plot_board import (
+    PlotBoardPublicSerializer, PlotBoardPublicWithHouseSerializer, PlotBoardSalesSerializer,
+    PlotBoardSalesWithHouseSerializer,
+)
 from api.serializers.reference import EstateSerializer
 from tracker import plot_status
 from tracker.models import Estate, Plot
@@ -30,13 +34,20 @@ class PlotBoardView(APIView):
         if estate is None:
             raise NotFound()
 
+        # The house that stands on a plot is only part of the board while the multi-property feature is on. With it
+        # off, the query and the response are exactly what they always were.
+        with_houses = bool(getattr(settings, "PROPERTY_UNITS_ENABLED", False))
         limit = plot_status.board_max_plots()
-        rows = list(plot_status.plots_with_status(estate)[: limit + 1])
+        rows = list(plot_status.plots_with_status(estate, with_houses=with_houses)[: limit + 1])
         truncated = len(rows) > limit
         rows = rows[:limit]
         count = Plot.objects.filter(estate=estate, company_id=estate.company_id).count() if truncated else len(rows)
 
-        serializer = PlotBoardSalesSerializer if can(request.user, "view_sales") else PlotBoardPublicSerializer
+        sales_capable = can(request.user, "view_sales")
+        if with_houses:
+            serializer = PlotBoardSalesWithHouseSerializer if sales_capable else PlotBoardPublicWithHouseSerializer
+        else:
+            serializer = PlotBoardSalesSerializer if sales_capable else PlotBoardPublicSerializer
         response = Response({
             "estate": EstateSerializer(estate).data,
             "as_of": _datetime(timezone.now()),

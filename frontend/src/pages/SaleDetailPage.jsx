@@ -13,6 +13,7 @@ import EditBuyerModal from "../components/sales/EditBuyerModal.jsx";
 import ReasonModal from "../components/sales/ReasonModal.jsx";
 import SaleDocumentsSection from "../components/sales/SaleDocumentsSection.jsx";
 import { formatDate, formatDateTime, formatNaira } from "../utils/format.js";
+import { freedByCancelling, reinstateCondition, saleTitle } from "../utils/saleInventory.js";
 import {
   PAYMENT_KIND_LABELS, SALE_FIELD_LABELS, SALE_STATUS_LABELS, changeValue,
 } from "../utils/sales.js";
@@ -55,7 +56,7 @@ export default function SaleDetailPage() {
       <p><Link to="/sales">← All sales</Link></p>
       <PageHeader
         title={sale.buyer_name}
-        subtitle={`${sale.estate_name} · Plot ${sale.plot_number}`}
+        subtitle={`${sale.estate_name} · ${saleTitle(sale)}`}
         actions={<span className={`badge ${sale.status === "cancelled" ? "badge-cancelled" : ""}`}>{SALE_STATUS_LABELS[sale.status] || sale.status}</span>}
       />
       {sale.status === "cancelled" ? (
@@ -202,7 +203,7 @@ export default function SaleDetailPage() {
       {modal?.type === "cancel" ? (
         <ReasonModal
           title="Cancel this sale"
-          intro="The sale stays in the history. Its documents leave every queue and the money-still-owed figures, and the plot can be sold again."
+          intro={`The sale stays in the history. Its documents leave every queue and the money-still-owed figures, and ${freedByCancelling(sale)}.`}
           label="Reason for cancelling"
           submitLabel="Cancel sale"
           danger
@@ -216,7 +217,7 @@ export default function SaleDetailPage() {
       {modal?.type === "reinstate" ? (
         <ReasonModal
           title="Reinstate this sale"
-          intro="Use this to undo a mistaken cancellation. It is only possible while the plot has not been sold again."
+          intro={`Use this to undo a mistaken cancellation. It is only possible while ${reinstateCondition(sale)}.`}
           label="Note (optional)"
           required={false}
           submitLabel="Reinstate sale"

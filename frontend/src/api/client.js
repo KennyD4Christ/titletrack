@@ -49,6 +49,23 @@ export function setUnauthorizedHandler(fn) {
   onUnauthorized = fn;
 }
 
+/** The file name the server chose, from a Content-Disposition header, or null. Handles filename="x.csv", filename=x.csv and
+ *  filename*=UTF-8''x.csv. Anything that could be a path is cut down to its last part, so a header can never choose a
+ *  folder. */
+export function filenameFromDisposition(header) {
+  if (!header) return null;
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header);
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/.exec(header);
+  let name = null;
+  if (star) {
+    try { name = decodeURIComponent(star[1].trim()); } catch { name = null; }
+  }
+  if (!name && plain) name = (plain[1] ?? plain[2] ?? "").trim();
+  if (!name) return null;
+  name = name.split(/[\\/]/).pop().replace(/[\u0000-\u001f"]/g, "").trim();
+  return name || null;
+}
+
 async function ensureCsrf() {
   if (!getCookie("csrftoken")) {
     await fetch("/api/auth/csrf/", { credentials: "include" });
@@ -61,7 +78,7 @@ function isSessionProblem(status, data) {
   return status === 403 && typeof data?.detail === "string" && data.detail.startsWith("Authentication credentials");
 }
 
-async function request(method, path, { params, body } = {}) {
+async function request(method, path, { params, body, file } = {}) {
   const headers = { Accept: "application/json" };
   const init = { method, credentials: "include", headers };
   if (body !== undefined) {
@@ -85,6 +102,13 @@ async function request(method, path, { params, body } = {}) {
   }
   if (response.status === 204) return null;
   const contentType = response.headers.get("Content-Type") || "";
+  if (file && response.ok) {
+    // A file the server built for download (the CSV exports). Read as bytes, never as text: text would drop the
+    // byte-order mark the server adds for spreadsheets. A page that is not a CSV (for example the app's own HTML
+    // answered for a wrong address) is refused instead of being saved under a .csv name.
+    if (!/^text\/csv/i.test(contentType)) throw new ApiError(response.status, { detail: "The server did not send a CSV file." });
+    return { blob: await response.blob(), filename: filenameFromDisposition(response.headers.get("Content-Disposition")) };
+  }
   const data = contentType.includes("application/json") ? await response.json() : await response.text();
   if (!response.ok) {
     if (isSessionProblem(response.status, data) && onUnauthorized) onUnauthorized();
@@ -95,6 +119,8 @@ async function request(method, path, { params, body } = {}) {
 
 export const api = {
   get: (path, params) => request("GET", path, { params }),
+  /** GET a file: resolves { blob, filename } (filename may be null). Errors are ApiErrors, exactly as for get. */
+  download: (path, params) => request("GET", path, { params, file: true }),
   post: (path, body) => request("POST", path, { body: body ?? {} }),
   patch: (path, body) => request("PATCH", path, { body }),
 };

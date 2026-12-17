@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from tracker.importing import clean_amount, clean_date
-from tracker.models import Estate, ObligationType, Sale
+from tracker.models import Estate, ObligationType, PropertyUnit, Sale
 
 from .mapping import FIELD_KEYS, REQUIRED, mapping_problems, normalize_status_value
 
@@ -61,8 +61,16 @@ def validate_import(batch, today=None):
 
     existing_estates = {norm(e.name) for e in Estate.objects.filter(company_id=batch.company_id)}
     active = {}
-    for s in Sale.objects.filter(company_id=batch.company_id, status=Sale.Status.ACTIVE).select_related("plot__estate", "buyer"):
+    # An import only ever deals in plots. A unit-only sale has no plot (and cannot clash with a plot row), so it is left out.
+    for s in Sale.objects.filter(company_id=batch.company_id, status=Sale.Status.ACTIVE, plot__isnull=False).select_related("plot__estate", "buyer"):
         active[(norm(s.plot.estate.name), norm(s.plot.plot_number))] = (norm(s.buyer.full_name), s.price, s.buyer.full_name)
+
+    # An estate's plots and property units share one identifier space (the inventory identifier registry), compared
+    # case-insensitively with whitespace collapsed: `identifier_key` is that canonical key, computed exactly as `norm`
+    # computes it (tracker/canonical.py; a test keeps them in step). A plot row whose identifier is a unit's would be
+    # refused by the database at commit, so it is a conflict here. Imports only ever create plots, never units.
+    unit_keys = {(norm(estate_name), key) for estate_name, key in
+                 PropertyUnit.objects.filter(company_id=batch.company_id).values_list("estate__name", "identifier_key")}
 
     issues, prepared, unmapped = [], [], {}
     counts = {"unchanged": 0, "conflicts": 0, "errors": 0, "warnings": 0}
@@ -178,7 +186,13 @@ def validate_import(batch, today=None):
             else:
                 seen[key] = n
                 current = active.get(key)
-                if current:
+                if key in unit_keys:
+                    add(n, "conflict", mapping["plot_number"],
+                        f"'{plot}' is already the identifier of a property unit in this estate, and a plot cannot "
+                        f"share an identifier with a unit; not imported. Imports create plots only: rename the "
+                        f"plot in the file, or remove the row.", plot)
+                    status = "conflict"
+                elif current:
                     if current[0] == norm(buyer) and current[1] == price:
                         counts["unchanged"] += 1
                         status = "unchanged"

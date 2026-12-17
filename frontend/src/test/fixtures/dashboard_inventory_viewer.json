@@ -1,0 +1,115 @@
+{
+  "as_of": "2026-11-23T09:00:00+01:00",
+  "units_enabled": true,
+  "plots": {
+    "total": 370,
+    "available": 298,
+    "sold": 72
+  },
+  "units": {
+    "total": 30,
+    "available": 20,
+    "sold": 10,
+    "by_category": [
+      {
+        "category": "apartment",
+        "label": "Apartment",
+        "total": 14,
+        "available": 9,
+        "sold": 5
+      },
+      {
+        "category": "detached_house",
+        "label": "Detached house",
+        "total": 6,
+        "available": 4,
+        "sold": 2
+      },
+      {
+        "category": "terraced_house",
+        "label": "Terraced house",
+        "total": 4,
+        "available": 3,
+        "sold": 1
+      },
+      {
+        "category": "shop",
+        "label": "Shop",
+        "total": 4,
+        "available": 2,
+        "sold": 2
+      },
+      {
+        "category": "office",
+        "label": "Office",
+        "total": 2,
+        "available": 2,
+        "sold": 0
+      }
+    ],
+    "houses": {
+      "total": 10,
+      "linked": 6,
+      "unlinked": 4
+    },
+    "packages_sold": 2
+  },
+  "by_estate": [
+    {
+      "estate_id": 5,
+      "estate": "Green Valley Estate",
+      "plots": {
+        "total": 120,
+        "available": 90,
+        "sold": 30
+      },
+      "units": {
+        "total": 14,
+        "available": 9,
+        "sold": 5
+      }
+    },
+    {
+      "estate_id": 8,
+      "estate": "Palm Heights",
+      "plots": {
+        "total": 80,
+        "available": 68,
+        "sold": 12
+      },
+      "units": {
+        "total": 6,
+        "available": 4,
+        "sold": 2
+      }
+    },
+    {
+      "estate_id": 6,
+      "estate": "Royal Gardens",
+      "plots": {
+        "total": 100,
+        "available": 75,
+        "sold": 25
+      },
+      "units": {
+        "total": 10,
+        "available": 7,
+        "sold": 3
+      }
+    },
+    {
+      "estate_id": 7,
+      "estate": "Sunrise Court",
+      "plots": {
+        "total": 70,
+        "available": 65,
+        "sold": 5
+      },
+      "units": {
+        "total": 0,
+        "available": 0,
+        "sold": 0
+      }
+    }
+  ]
+}

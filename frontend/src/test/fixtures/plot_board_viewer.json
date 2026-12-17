@@ -11,22 +11,26 @@
     {
       "id": 101,
       "plot_number": "A-1",
-      "status": "available"
+      "status": "available",
+      "inventory_registered": true
     },
     {
       "id": 110,
       "plot_number": "A-10",
-      "status": "sold"
+      "status": "sold",
+      "inventory_registered": true
     },
     {
       "id": 102,
       "plot_number": "A-2",
-      "status": "sold"
+      "status": "sold",
+      "inventory_registered": true
     },
     {
       "id": 103,
       "plot_number": "A-3",
-      "status": "available"
+      "status": "available",
+      "inventory_registered": true
     }
   ]
 }

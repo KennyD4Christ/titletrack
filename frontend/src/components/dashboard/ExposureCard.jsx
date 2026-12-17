@@ -1,4 +1,5 @@
 import { days, formatNaira, formatNumber, plural } from "../../utils/format.js";
+import ExportButton from "../common/ExportButton.jsx";
 
 export default function ExposureCard({ exposure }) {
   return (
@@ -10,6 +11,10 @@ export default function ExposureCard({ exposure }) {
         <div><dt>Average wait</dt><dd>{exposure.average_wait_days === null ? "—" : days(Math.round(exposure.average_wait_days))}</dd></div>
         <div><dt>Fully paid buyers waiting</dt><dd>{formatNumber(exposure.fully_paid_buyers)} ({formatNaira(exposure.fully_paid_amount)})</dd></div>
       </dl>
+      <p>
+        <ExportButton path="/api/exports/exposure/" label="Download CSV" fallbackName="titletrack-exposure.csv"
+          needs={["view_dashboard"]} title="Exposure for the company, by kind of sale and by estate." />
+      </p>
     </section>
   );
 }

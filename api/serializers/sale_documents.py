@@ -2,8 +2,10 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from api.permissions import can
+from api.serializers.sale_inventory import SALE_INVENTORY_FIELDS, SaleInventoryFieldsMixin
 from tracker.models import DocumentType, Obligation, Sale, SaleDocument
 from tracker.sale_document_services import REASON_LIMIT, REFERENCE_LIMIT
+from tracker.sale_inventory import estate_name_of, plot_number_of
 
 OWED, ISSUED, NOT_APPLICABLE = (
     SaleDocument.State.OWED, SaleDocument.State.ISSUED, SaleDocument.State.NOT_APPLICABLE)
@@ -36,13 +38,13 @@ def display_status(document):
     return "in_progress"
 
 
-class SaleDocumentSerializer(serializers.ModelSerializer):
+class SaleDocumentSerializer(SaleInventoryFieldsMixin, serializers.ModelSerializer):
     """One sale document. Needs a queryset that selects the related sale, buyer, plot, estate, catalogue entry,
     obligation (with its owner) and the people named, so a list costs a fixed number of queries."""
     sale_status = serializers.CharField(source="sale.status", read_only=True)
     buyer_name = serializers.CharField(source="sale.buyer.full_name", read_only=True)
-    plot_number = serializers.CharField(source="sale.plot.plot_number", read_only=True)
-    estate_name = serializers.CharField(source="sale.plot.estate.name", read_only=True)
+    plot_number = serializers.SerializerMethodField()          # null for a unit-only sale
+    estate_name = serializers.SerializerMethodField()          # the sale's estate: its plot's, else its unit's
     name = serializers.CharField(source="name_snapshot", read_only=True)
     catalogue_name = serializers.CharField(source="document_type.name", read_only=True)
     display_status = serializers.SerializerMethodField()
@@ -58,12 +60,22 @@ class SaleDocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = SaleDocument
         fields = [
-            "id", "sale", "sale_status", "buyer_name", "plot_number", "estate_name", "document_type", "name",
+            "id", "sale", "sale_status", "buyer_name", "plot_number", "estate_name", *SALE_INVENTORY_FIELDS,
+            "document_type", "name",
             "catalogue_name", "state", "display_status", "is_overdue", "issued_on", "reference", "issued_by_name",
             "issued_at", "not_applicable_reason", "not_applicable_by_name", "not_applicable_at", "obligation",
             "obligation_status", "due_date", "owner_name", "added_by_name", "added_at", "can",
         ]
         read_only_fields = fields
+
+    def inventory_sale(self, obj):
+        return obj.sale
+
+    def get_plot_number(self, obj):
+        return plot_number_of(obj.sale)
+
+    def get_estate_name(self, obj):
+        return estate_name_of(obj.sale)
 
     def get_display_status(self, obj):
         return display_status(obj)

@@ -9,7 +9,7 @@ from django.urls import path, reverse
 from . import onboarding_services as onboarding
 from .models import (
     AccountEvent, Buyer, Company, Department, Estate, InventoryEvent, Obligation, ObligationEvent,
-    ObligationType, Payment, Plot, Sale, SaleEvent, SitePlan, SitePlanEvent, User,
+    ObligationType, Payment, Plot, PropertyUnit, Sale, SaleEvent, SitePlan, SitePlanEvent, User,
 )
 
 
@@ -203,6 +203,14 @@ class PlotAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
     list_filter = ["estate"]
 
 
+@admin.register(PropertyUnit)
+class PropertyUnitAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
+    """Read-only, for the same reasons as PlotAdmin: units are registered and changed only through the inventory
+    services (a later phase), which check the rules and write the audit trail."""
+    list_display = ["identifier", "category", "estate", "underlying_plot", "company"]
+    search_fields = ["identifier"]
+    list_filter = ["category", "estate"]
+
 @admin.register(Buyer)
 class BuyerAdmin(CompanyScopedAdminMixin, admin.ModelAdmin):
     list_display = ["full_name", "phone", "company"]
@@ -223,7 +231,7 @@ class ObligationTypeAdmin(CompanyScopedAdminMixin, admin.ModelAdmin):
 
 @admin.register(Sale)
 class SaleAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
-    list_display = ["plot", "buyer", "price", "amount_paid", "status", "company"]
+    list_display = ["plot", "unit", "buyer", "price", "amount_paid", "status", "company"]
     list_filter = ["status"]
 
 
@@ -241,7 +249,7 @@ class SaleEventAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdm
 
 @admin.register(InventoryEvent)
 class InventoryEventAdmin(ReadOnlyAdminMixin, CompanyScopedAdminMixin, admin.ModelAdmin):
-    list_display = ["action", "estate_name", "plot_label", "actor", "created_at"]
+    list_display = ["action", "estate_name", "plot_label", "unit_label", "actor", "created_at"]
     list_filter = ["action"]
 
 

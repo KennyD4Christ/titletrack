@@ -182,3 +182,13 @@ ul.form-error { padding-left: 1.6rem; }
 .text-warn { color: #7a4f00; }
 .btn-small { padding: 0.15rem 0.6rem; font-size: 0.85rem; }
 .tile.static { cursor: default; }
+
+/* Property units (Estate page, Units tab) */
+.category-counts { display: flex; flex-wrap: wrap; gap: .25rem 1.2rem; list-style: none; margin: .6rem 0 0; padding: 0; color: var(--muted); font-size: .85rem; }
+fieldset.form-grid { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.form-grid > legend { padding: 0; margin-bottom: .4rem; grid-column: 1 / -1; }
+
+/* CSV export controls (Phase 4D-3) */
+.export-control { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.export-group { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }

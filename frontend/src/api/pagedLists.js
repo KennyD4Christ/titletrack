@@ -35,3 +35,12 @@ export const listAllDocumentsOfSale = (saleId) => {
   }
   return fetchAllPages("/api/sale-documents/", { sale: saleId });
 };
+
+/** Every unit of one estate, with the attributes the unit board does not carry (details, the linked plot's number).
+ *  An estate id is required: without it the server would answer with the units of every estate. */
+export const listAllUnitsOfEstate = (estateId) => {
+  if (estateId === undefined || estateId === null || estateId === "") {
+    return Promise.reject(new Error("listAllUnitsOfEstate needs an estate id."));
+  }
+  return fetchAllPages("/api/units/", { estate: estateId });
+};

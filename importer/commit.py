@@ -6,8 +6,8 @@ from django.utils import timezone
 from tracker import services
 from tracker.canonical import canonical_key
 from tracker.models import (
-    Buyer, Estate, ImportBatch, InventoryEvent, Obligation, ObligationEvent, Payment, Plot, Sale, SaleDocument,
-    SaleEvent,
+    Buyer, Estate, ImportBatch, InventoryEvent, Obligation, ObligationEvent, Payment, Plot, PropertyUnit, Sale,
+    SaleDocument, SaleEvent,
 )
 
 from .errors import ImportStateError, StaleDryRun, UndoBlocked
@@ -35,16 +35,30 @@ def _create_or_reuse_estate(company, name, batch):
         return winner, False
 
 
-def _create_or_reuse_plot(company, estate, number, batch):
-    """The same for a plot, within its estate. Returns (plot, created)."""
+def _create_or_reuse_plot(company, estate, number, batch, row_number=None):
+    """The same for a plot, within its estate. Returns (plot, created).
+
+    Two refusals of the database are understood, each by looking at what is actually there, never by guessing:
+      - another writer created this plot in the gap: that plot is used;
+      - a property unit of this estate already has this identifier (plots and units share one identifier space): a
+        unit is never reused as a plot, nothing is created, and the import stops with StaleDryRun, which the API
+        answers as "run the dry run again" (the dry run itself reports such a row as a conflict, so this only
+        happens when the unit was added after it).
+    Any other IntegrityError is not ours to explain and propagates unchanged."""
     try:
         with transaction.atomic():
             return Plot.objects.create(company=company, estate=estate, plot_number=number, import_batch=batch), True
     except IntegrityError:
-        winner = Plot.objects.filter(estate=estate, plot_key=canonical_key(number)).first()
-        if winner is None:
-            raise
-        return winner, False
+        key = canonical_key(number)
+        winner = Plot.objects.filter(estate=estate, plot_key=key).first()
+        if winner is not None:
+            return winner, False
+        if PropertyUnit.objects.filter(estate=estate, identifier_key=key).exists():
+            where = f"Row {row_number}: " if row_number is not None else ""
+            raise StaleDryRun(
+                f"{where}'{number}' is now the identifier of a property unit in estate '{estate.name}', and a plot "
+                f"cannot share an identifier with a unit. Nothing was imported. Run the dry run again.") from None
+        raise
 
 
 @transaction.atomic
@@ -56,9 +70,19 @@ def commit_batch(batch, actor):
     if batch.status != ImportBatch.Status.VALIDATED:
         raise ImportStateError("Run a dry run on the current mapping before importing.")
     report, prepared = validate_import(batch)         # re-check against the data as it is NOW
-    if not report["summary"]["can_commit"]:
-        raise ImportStateError("Nothing can be imported yet: fix the mapping or map every status value.")
     expected = (batch.report or {}).get("summary", {}).get("to_import")
+    if not report["summary"]["can_commit"]:
+        if expected and not report.get("mapping_problems") and not report.get("unmapped_statuses") \
+                and report["summary"]["to_import"] == 0:
+            # The dry run found rows to import, the mapping is fine, and now none can be imported: the data changed
+            # underneath the dry run (a plot sold, a unit registered with the same identifier, ...). That is the same
+            # answer as when only some rows are affected, not a mapping problem.
+            conflicts = report["summary"].get("conflicts", 0)
+            why = (f" ({conflicts} now conflict with existing records, such as a property unit with the same identifier "
+                   f"or a plot that has since been sold)") if conflicts else ""
+            raise StaleDryRun(f"The data changed since the dry run: none of the {expected} row(s) that could be imported "
+                              f"can be imported now{why}. Run the dry run again to see why.")
+        raise ImportStateError("Nothing can be imported yet: fix the mapping or map every status value.")
     if report["summary"]["to_import"] != expected:
         raise StaleDryRun("The data changed since the dry run. Run the dry run again.")
 
@@ -80,7 +104,7 @@ def commit_batch(batch, actor):
             plots_by_estate[estate.pk] = {norm(p.plot_number): p for p in Plot.objects.filter(estate=estate)}
         plot = plots_by_estate[estate.pk].get(row["plot_key"])
         if plot is None:
-            plot, created = _create_or_reuse_plot(company, estate, row["plot"], batch)
+            plot, created = _create_or_reuse_plot(company, estate, row["plot"], batch, row_number=row["row"])
             plots_by_estate[estate.pk][row["plot_key"]] = plot
             counts["plots_created"] += int(created)
 

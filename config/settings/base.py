@@ -115,6 +115,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="TitleTrack <no-reply@loc
 # The most plots that can be REGISTERED in one estate (single or bulk). Sales and spreadsheet imports that create
 # plots are not limited by it. It keeps the plot board's payload bounded.
 INVENTORY_MAX_PLOTS_PER_ESTATE = env.int("INVENTORY_MAX_PLOTS_PER_ESTATE", default=3000)
+INVENTORY_MAX_UNITS_PER_ESTATE = env.int("INVENTORY_MAX_UNITS_PER_ESTATE", default=3000)   # apartments, houses, shops, offices
+
+# Gate for the multi-property (PropertyUnit) feature. Off by default. It can only be switched on when the database is
+# PostgreSQL, because the integrity mechanisms (the identifier-registry triggers, and later the package-sale
+# constraints) exist only there; tracker/checks.py makes Django refuse to start otherwise.
+PROPERTY_UNITS_ENABLED = env.bool("PROPERTY_UNITS_ENABLED", default=False)
 
 
 # --- Estate site plans ---

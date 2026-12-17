@@ -7,7 +7,10 @@ from api.views.documents import DocumentTypeViewSet
 from api.views.sale_documents import SaleDocumentViewSet
 from api.views.imports import ImportBatchViewSet
 from api.views.inventory import InventoryEstateViewSet, InventoryPlotViewSet
+from api.views.units import InventoryUnitViewSet, UnitBoardView, UnitViewSet
 from api.views.plot_board import PlotBoardView
+from api.views.exports import ExportsViewSet
+from api.views.reports import ReportsViewSet
 from api.views.obligations import ObligationTypeViewSet, ObligationViewSet
 from api.views.reference import (
     BuyerViewSet, DepartmentViewSet, EstateViewSet, PlotViewSet, SaleViewSet, UserViewSet,
@@ -32,9 +35,15 @@ router.register("sale-documents", SaleDocumentViewSet, basename="sale-document")
 router.register("obligations", ObligationViewSet, basename="obligation")
 router.register("imports", ImportBatchViewSet, basename="import")
 router.register("dashboard", DashboardViewSet, basename="dashboard")
+# Reports by kind of sale (plot / unit / package). Additive: the dashboard payloads above are unchanged.
+router.register("reports", ReportsViewSet, basename="reports")
+# CSV exports (the first use of the `export` action; every one also needs the read permission of its data).
+router.register("exports", ExportsViewSet, basename="exports")
 # Estate and plot inventory writes (MD and Manager). /api/estates/ and /api/plots/ above stay read-only.
 router.register("inventory/estates", InventoryEstateViewSet, basename="inventory-estate")
 router.register("inventory/plots", InventoryPlotViewSet, basename="inventory-plot")
+router.register("inventory/units", InventoryUnitViewSet, basename="inventory-unit")
+router.register("units", UnitViewSet, basename="unit")
 # Estate site plans: versions of an estate's layout image (reads: every role; writes: MD and Manager).
 router.register("site-plans", SitePlanViewSet, basename="site-plan")
 
@@ -48,5 +57,6 @@ urlpatterns = [
     path("auth/change-password/", ChangePasswordView.as_view(), name="auth-change-password"),
     path("me/queue/", MyQueueView.as_view(), name="my-queue"),
     path("plot-board/", PlotBoardView.as_view(), name="plot-board"),
+    path("unit-board/", UnitBoardView.as_view(), name="unit-board"),
     path("", include(router.urls)),
 ]

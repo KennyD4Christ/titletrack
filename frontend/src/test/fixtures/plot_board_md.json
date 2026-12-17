@@ -12,6 +12,7 @@
       "id": 101,
       "plot_number": "A-1",
       "status": "available",
+      "inventory_registered": true,
       "payment_state": null,
       "active_sale_id": null
     },
@@ -19,6 +20,7 @@
       "id": 110,
       "plot_number": "A-10",
       "status": "sold",
+      "inventory_registered": true,
       "payment_state": "fully_paid",
       "active_sale_id": 613
     },
@@ -26,6 +28,7 @@
       "id": 102,
       "plot_number": "A-2",
       "status": "sold",
+      "inventory_registered": true,
       "payment_state": "part_paid",
       "active_sale_id": 612
     },
@@ -33,6 +36,7 @@
       "id": 103,
       "plot_number": "A-3",
       "status": "available",
+      "inventory_registered": true,
       "payment_state": null,
       "active_sale_id": null
     }

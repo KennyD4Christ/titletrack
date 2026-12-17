@@ -168,6 +168,43 @@ describe("the plot board", () => {
     }
   });
 
+  it("keeps an unregistered plot visible but does not offer it for sale", async () => {
+    const unregisteredPlot = {
+      id: 130,
+      plot_number: "A-30",
+      status: "available",
+      inventory_registered: false,
+    };
+
+    const boardWithUnregistered = {
+      ...boardMd,
+      count: boardMd.count + 1,
+      plots: [...boardMd.plots, unregisteredPlot],
+    };
+
+    await openEstate("md", {
+      "GET /api/plot-board/": boardWithUnregistered,
+    });
+
+    // The plot remains visible so it can be managed in Estates.
+    expect(plotNumbers()).toContain("A-30");
+
+    await pick("A-30");
+
+    const panel = within(
+      await screen.findByRole("heading", { name: "Plot A-30" }).then((heading) => heading.closest("section")),
+    );
+
+    // It must not offer a sale shortcut.
+    expect(
+      panel.queryByRole("button", { name: "Add sale for this plot" }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      panel.getByText("Register this plot in Estates before recording a sale."),
+    ).toBeInTheDocument();
+  });
+
   it("shows a role without view_sales the status in words and nothing about payment", async () => {
     for (const role of ["staff", "sales", "viewer"]) {
       mockApi(routes({}, role));

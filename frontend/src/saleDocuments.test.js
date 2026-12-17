@@ -13,6 +13,7 @@ import saleDocuments from "./test/fixtures/sale_documents.json";
 // The fields api/serializers/sale_documents.py returns for one document, and the keys of its `can`.
 const ROW_KEYS = [
   "id", "sale", "sale_status", "buyer_name", "plot_number", "estate_name", "document_type", "name",
+  "sale_kind", "unit", "unit_identifier", "unit_category", "unit_category_label",
   "catalogue_name", "state", "display_status", "is_overdue", "issued_on", "reference", "issued_by_name",
   "issued_at", "not_applicable_reason", "not_applicable_by_name", "not_applicable_at", "obligation",
   "obligation_status", "due_date", "owner_name", "added_by_name", "added_at", "can",
@@ -115,7 +116,7 @@ describe("sale documents fixture", () => {
       expect(Object.keys(doc).sort(), doc.name).toEqual([...ROW_KEYS].sort());
       expect(Object.keys(doc.can).sort(), doc.name).toEqual(CAN_KEYS);
     }
-    expect(ROW_KEYS).toHaveLength(26);
+    expect(ROW_KEYS).toHaveLength(31);
   });
 
   it("covers every display status, an overdue document, and a document with no obligation", () => {
