@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { createSale, searchBuyers } from "../../api/sales.js";
 import Modal from "../common/Modal.jsx";
@@ -10,18 +10,36 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { can } from "../../utils/permissions.js";
 import ChooseSaleDocuments from "./ChooseSaleDocuments.jsx";
 import SalePlotFields from "./SalePlotFields.jsx";
+import SaleUnitFields from "./SaleUnitFields.jsx";
+import {
+  SALE_KINDS, SALE_KIND_PACKAGE, SALE_KIND_PLOT, SALE_KIND_UNIT, inventoryPayload,
+} from "../../utils/saleUnits.js";
 import {
   AUTOMATIC_NOTE, CHOOSE_HINT, buildDocuments, documentFailure, documentsProblem, sortedActiveTypes,
   startingChoice, withoutRow,
 } from "../../utils/newSaleDocuments.js";
 
-/** Add a sale. Everything is checked again by the server, which refuses an occupied plot by name.
+// Refusals that mean "the unit or plot you picked is no longer what it was": the lists are read again.
+const INVENTORY_CHANGED = ["unit_occupied", "unit_changed", "package_plot_mismatch", "house_not_linked", "house_requires_plot", "plot_has_linked_house"];
+
+/** Add a sale of a plot (the original and default), of a unit on its own, or of a house together with its plot
+ *  (one package sale). Everything is checked again by the server, which refuses an occupied plot or unit by name.
  *  `initial` ({estateId, plotNumber}) only fills the form in, for a sale started from a plot on the estate page;
  *  the estate and the plot number can still be changed, and without it the form starts empty as before. */
 export default function AddSaleModal({ initial = null, onClose, onCreated }) {
   const [estateChoice, setEstateChoice] = useState(initial?.estateId ? String(initial.estateId) : "");
   const [plot, setPlot] = useState(initial?.plotNumber ?? "");
   const [plotSelectionValid, setPlotSelectionValid] = useState(false);
+  const [kind, setKind] = useState(SALE_KIND_PLOT);
+  const [unitId, setUnitId] = useState("");
+  const [unitSelectionValid, setUnitSelectionValid] = useState(false);
+  const [packagePlot, setPackagePlot] = useState("");
+  const queryClient = useQueryClient();
+  const submitting = useRef(false);          // a second click or Enter in the same instant must not send a second sale
+  const onUnitSelection = useCallback((ok, number) => {
+    setUnitSelectionValid(ok);
+    setPackagePlot(number);
+  }, []);
   const [buyerMode, setBuyerMode] = useState("new");
   const [buyer, setBuyer] = useState(null);
   const [term, setTerm] = useState("");
@@ -77,11 +95,11 @@ export default function AddSaleModal({ initial = null, onClose, onCreated }) {
   });
 
   const buyerOk = buyerMode === "existing" ? Boolean(buyer) : form.buyer_name.trim() !== "";
-  const valid = plotSelectionValid && buyerOk && form.price.trim() !== "" && form.sale_date !== "";
+  const selectionValid = kind === SALE_KIND_PLOT ? plotSelectionValid : unitSelectionValid;
+  const valid = selectionValid && buyerOk && form.price.trim() !== "" && form.sale_date !== "";
 
   const payload = {
-    estate: Number(estateChoice),
-    plot_number: plot.trim(),
+    ...inventoryPayload(kind, { estate: estateChoice, plotNumber: plot, unitId, packagePlotNumber: packagePlot }),
     price: form.price.trim(),
     sale_date: form.sale_date,
   };
@@ -109,7 +127,8 @@ export default function AddSaleModal({ initial = null, onClose, onCreated }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!valid || docsProblem) return;
+    if (!valid || docsProblem || submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError(null);
     setDocFailure(null);
@@ -120,11 +139,30 @@ export default function AddSaleModal({ initial = null, onClose, onCreated }) {
       setError(err);
       // Position i of the server's answer is the i-th document that was sent.
       setDocFailure(documentFailure(err, documents.map((d) => d.document_type)));
+      if (INVENTORY_CHANGED.includes(err?.data?.code)) {
+        // What was picked changed under the person: read the lists again so nothing stale can be chosen.
+        queryClient.invalidateQueries({ queryKey: ["unit-board"] });
+        queryClient.invalidateQueries({ queryKey: ["plot-board"] });
+        if (kind !== SALE_KIND_PLOT) setUnitId("");
+      }
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
+  function changeKind(next) {
+    if (next === kind) return;
+    setKind(next);
+    setError(null);
+    setDocFailure(null);
+    if (next === SALE_KIND_PLOT) setUnitSelectionValid(false);
+    else setPlotSelectionValid(false);
+    if (kind === SALE_KIND_PLOT) setUnitId("");
+  }
+  // The server's own code says what to do next for the two refusals that point at the other kind of sale.
+  const code = error?.data?.code;
+  const switchTo = code === "plot_has_linked_house" || code === "house_requires_plot" ? SALE_KIND_PACKAGE : null;
   return (
     <Modal title="Add a sale" onClose={onClose}>
       <form className="edit-form" onSubmit={submit}>
@@ -134,15 +172,43 @@ export default function AddSaleModal({ initial = null, onClose, onCreated }) {
             {error.data?.existing_sale ? <p><Link to={`/sales/${error.data.existing_sale.id}`}>View that sale</Link></p> : null}
           </div>
         ) : null}
+        {switchTo ? (
+          <p>
+            <button type="button" className="btn" onClick={() => changeKind(switchTo)}>Sell the house together with its plot instead</button>
+          </p>
+        ) : null}
         <div className="form-grid">
-          <SalePlotFields
-            estateChoice={estateChoice}
-            setEstateChoice={setEstateChoice}
-            plot={plot}
-            setPlot={setPlot}
-            fieldError={fieldError}
-            onSelectionValidityChange={setPlotSelectionValid}
-          />
+          <fieldset className="map-group wide">
+            <legend>What is being sold</legend>
+            <div className="inline">
+              {SALE_KINDS.map((option) => (
+                <label key={option.value} className="check">
+                  <input type="radio" name="sale-kind" checked={kind === option.value} onChange={() => changeKind(option.value)} />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {kind === SALE_KIND_PLOT ? (
+            <SalePlotFields
+              estateChoice={estateChoice}
+              setEstateChoice={setEstateChoice}
+              plot={plot}
+              setPlot={setPlot}
+              fieldError={fieldError}
+              onSelectionValidityChange={setPlotSelectionValid}
+            />
+          ) : (
+            <SaleUnitFields
+              kind={kind}
+              estateChoice={estateChoice}
+              setEstateChoice={setEstateChoice}
+              unitId={unitId}
+              setUnitId={setUnitId}
+              fieldError={fieldError}
+              onSelectionChange={onUnitSelection}
+            />
+          )}
 
           <fieldset className="map-group wide">
             <legend>Buyer</legend>

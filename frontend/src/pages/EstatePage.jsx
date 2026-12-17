@@ -20,6 +20,7 @@ import RegisterPlotModal from "../components/estates/RegisterPlotModal.jsx";
 import RenamePlotModal from "../components/estates/RenamePlotModal.jsx";
 import BulkRegisterModal from "../components/estates/BulkRegisterModal.jsx";
 import SitePlanPanel from "../components/siteplan/SitePlanPanel.jsx";
+import UnitsPanel from "../components/estates/UnitsPanel.jsx";
 import AddSaleModal from "../components/sales/AddSaleModal.jsx";
 import ReasonModal from "../components/sales/ReasonModal.jsx";
 
@@ -41,7 +42,11 @@ export default function EstatePage() {
   // Live, derived data. main.jsx makes every query fresh for 30 seconds; this one must not be: a sale, a payment
   // or a cancellation made a moment ago has to show the next time the board is opened.
   const showPlanTab = can(user, "view_site_plan");
-  const view = showPlanTab && params.get("view") === "plan" ? "plan" : "plots";
+  // The Units tab is offered to anyone who may read the boards (the unit board needs the same permission as the plot
+  // board). The server alone decides whether property units are switched on; UnitsPanel shows an unavailable state if not.
+  const showUnitsTab = can(user, "view_plot_board");
+  const requested = params.get("view");
+  const view = showPlanTab && requested === "plan" ? "plan" : showUnitsTab && requested === "units" ? "units" : "plots";
   const query = useQuery({
     queryKey: ["plot-board", id], queryFn: () => getPlotBoard(id), staleTime: 0,
     refetchInterval: view === "plan" ? PLAN_REFRESH_MS : false,
@@ -169,8 +174,12 @@ export default function EstatePage() {
         subtitle={estate.location || "No location recorded"}
         actions={canManage ? (
           <>
-            <button type="button" className="btn btn-primary" onClick={() => setModal({ type: "register" })}>Register plot</button>
-            <button type="button" className="btn" onClick={() => setModal({ type: "bulk" })}>Register many plots</button>
+            {view !== "units" ? (
+              <>
+                <button type="button" className="btn btn-primary" onClick={() => setModal({ type: "register" })}>Register plot</button>
+                <button type="button" className="btn" onClick={() => setModal({ type: "bulk" })}>Register many plots</button>
+              </>
+            ) : null}
             <button type="button" className="btn" onClick={() => setModal({ type: "edit" })}>Edit estate</button>
           </>
         ) : null}
@@ -186,6 +195,7 @@ export default function EstatePage() {
         <p className="banner banner-warn" role="status">{`This estate has ${board.count} plots. Only the first ${board.plots.length} are shown.`}</p>
       ) : null}
 
+      {view !== "units" ? (
       <section aria-label="Plot totals">
         <div className="tiles">
           <div className="tile static"><span className="tile-count">{totals.total}</span><span className="tile-label">Plots</span></div>
@@ -199,17 +209,26 @@ export default function EstatePage() {
           ) : null}
         </div>
       </section>
+      ) : null}
 
-      {showPlanTab ? (
+      {showPlanTab || showUnitsTab ? (
         <nav className="siteplan-tabs" aria-label="Estate views">
           <button type="button" className="siteplan-tab" aria-current={view === "plots" ? "page" : undefined}
             onClick={() => update({ view: "" }, { keepPage: true })}>Plots</button>
-          <button type="button" className="siteplan-tab" aria-current={view === "plan" ? "page" : undefined}
-            onClick={() => update({ view: "plan" }, { keepPage: true })}>Site plan</button>
+          {showPlanTab ? (
+            <button type="button" className="siteplan-tab" aria-current={view === "plan" ? "page" : undefined}
+              onClick={() => update({ view: "plan" }, { keepPage: true })}>Site plan</button>
+          ) : null}
+          {showUnitsTab ? (
+            <button type="button" className="siteplan-tab" aria-current={view === "units" ? "page" : undefined}
+              onClick={() => update({ view: "units" }, { keepPage: true })}>Units</button>
+          ) : null}
         </nav>
       ) : null}
 
-      {view === "plan" ? (
+      {view === "units" ? (
+        <UnitsPanel estate={estate} plots={plots} canManage={canManage} />
+      ) : view === "plan" ? (
         <div className="plot-layout">
           <SitePlanPanel estate={estate} plotCount={plots.length} plots={plots.map(({ id, plot_number }) => ({ id, plot_number }))}
             onShowPlots={() => update({ view: "" }, { keepPage: true })}

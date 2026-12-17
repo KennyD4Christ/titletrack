@@ -15,6 +15,7 @@ import StaleBadge from "../components/common/StaleBadge.jsx";
 import Money from "../components/common/Money.jsx";
 import { FIELD_LABELS, statusLabel } from "../utils/labels.js";
 import { days, formatDate, formatDateTime } from "../utils/format.js";
+import { saleTitle } from "../utils/saleInventory.js";
 
 function WhyOverdue({ ob }) {
   const t = ob.timeline;
@@ -91,7 +92,7 @@ export default function ObligationDetailPage() {
       <p><Link to="/obligations">← All obligations</Link></p>
       <PageHeader
         title={`${ob.type_name}: ${ob.buyer_name}`}
-        subtitle={`${ob.estate_name} · Plot ${ob.plot_number}`}
+        subtitle={`${ob.estate_name} · ${saleTitle(ob)}`}
         actions={<StatusBadge status={ob.status} />}
       />
       {ob.is_cancelled ? (

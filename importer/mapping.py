@@ -9,7 +9,7 @@ BLANK_KEY = "(blank)"
 # key, label, required
 FIELDS = [
     ("estate", "Estate", True),
-    ("plot_number", "Plot / unit number", True),
+    ("plot_number", "Plot number", True),
     ("buyer_name", "Buyer name", True),
     ("price", "Price", True),
     ("amount_paid", "Amount paid to date", True),
@@ -21,6 +21,9 @@ FIELDS = [
 FIELD_KEYS = [k for k, _, _ in FIELDS]
 REQUIRED = [k for k, _, req in FIELDS if req]
 
+# Header names recognised for each field. The unit* names under plot_number are kept so that files that already use them
+# still map automatically, but an import only ever creates PLOTS and their sales: whatever such a column holds is read as
+# a plot number. Property units (apartments, houses, shops, offices) cannot be imported; they are registered in TitleTrack.
 SYNONYMS = {
     "estate": ["estate", "estatename", "development", "project", "scheme", "layout", "site"],
     "plot_number": ["plot", "plotno", "plotnumber", "plotid", "unit", "unitno", "unitnumber", "property"],

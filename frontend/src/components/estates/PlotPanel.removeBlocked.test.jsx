@@ -13,7 +13,7 @@ vi.mock("../common/Money.jsx", () => ({ default: ({ value }) => <span>{value}</s
 
 afterEach(cleanup);
 const ESTATE = { id: 7, name: "Green Valley" };
-const PLOT = { id: 1, plot_number: "A1", status: "available" };
+const PLOT = { id: 1, plot_number: "A1", status: "available", inventory_registered: true };
 
 function renderPanel(props = {}) {
   const handlers = { onAddSale: vi.fn(), onRename: vi.fn(), onRemove: vi.fn(), onClose: vi.fn() };
@@ -59,5 +59,15 @@ describe("Remove plot", () => {
     const { onAddSale } = renderPanel({ canAddSale: true });
     await userEvent.click(screen.getByRole("button", { name: "Add sale for this plot" }));
     expect(onAddSale).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not offer Add sale on an unregistered available plot", () => {
+    renderPanel({
+      canAddSale: true,
+      plot: { ...PLOT, inventory_registered: false },
+    });
+
+    expect(screen.queryByRole("button", { name: "Add sale for this plot" })).not.toBeInTheDocument();
+    expect(screen.getByText("Register this plot in Estates before recording a sale.")).toBeInTheDocument();
   });
 });

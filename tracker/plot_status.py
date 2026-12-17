@@ -41,14 +41,32 @@ def active_sales_of_the_plots_company():
     return Sale.objects.filter(plot=OuterRef("pk"), company_id=OuterRef("company_id"), status=Sale.Status.ACTIVE)
 
 
-def plots_with_status(estate):
+def plots_with_status(estate, with_houses=False):
     """The estate's plots, each annotated with `active_sale_id` (None when available) and `fully_paid`, in a
-    stable order (canonical key, then id). Only plots of the estate's own company are listed."""
+    stable order (canonical key, then id). Only plots of the estate's own company are listed.
+
+    `with_houses` also joins the house that stands on each plot (PropertyUnit.underlying_plot, read back through
+    `plot.built_unit`; see linked_house_of). It is False by default, so every existing caller runs exactly the SQL
+    it always did; only the plot board asks for it, and only while PROPERTY_UNITS_ENABLED is on."""
     active = active_sales_of_the_plots_company()
-    return (Plot.objects.filter(estate=estate, company_id=estate.company_id)
+    queryset = Plot.objects.filter(estate=estate, company_id=estate.company_id)
+    if with_houses:
+        queryset = queryset.select_related("built_unit")
+    return (queryset
             .annotate(active_sale_id=Subquery(active.values("pk")[:1]),
                       fully_paid=Exists(active.filter(amount_paid__gte=F("price"))))
             .order_by("plot_key", "pk"))
+
+
+def linked_house_of(plot):
+    """The house standing on a plot read by plots_with_status(with_houses=True), or None. A house that belongs to
+    another company than the plot is ignored (the database does not forbid it; the integrity check reports it), so
+    a board never names another company's unit. Reading the reverse one-to-one of a plot with no house raises
+    RelatedObjectDoesNotExist, an AttributeError, which getattr turns into None."""
+    house = getattr(plot, "built_unit", None)
+    if house is None or house.company_id != plot.company_id:
+        return None
+    return house
 
 
 def status_of(plot):

@@ -126,11 +126,17 @@ class ImporterWithUnitSalesTests(ImportBase):
         self.assertEqual(report["summary"]["conflicts"], 1)
         self.assertTrue(any(i["level"] == "conflict" and "Someone Else" in i["message"] for i in report["issues"]))
 
-    def test_a_unit_whose_identifier_equals_a_plot_number_is_not_a_plot_conflict(self):
+    def test_a_unit_whose_identifier_equals_a_plot_number_is_an_identifier_conflict_not_a_sold_plot_conflict(self):
+        """Since Stage C a plot row may not share an identifier with a unit of the same estate (the inventory registry would
+        refuse it at commit), so the row is a conflict. It must still not be mistaken for a SOLD PLOT: the unit's sale is
+        not a sale of any plot, and the message must say what is really in the way."""
         flat = ui.register_unit(self.co, self.manager, estate=self.estate, category="shop", identifier="B-5")
         make_unit_sale(self.co, flat, obligations=False)
         report, _ = validate_import(self.batch([row(plot="B-5")]))
-        self.assertEqual((report["summary"]["conflicts"], report["summary"]["errors"]), (0, 0))
+        self.assertEqual((report["summary"]["conflicts"], report["summary"]["errors"], report["summary"]["to_import"]), (1, 0, 0))
+        (issue,) = [i for i in report["issues"] if i["level"] == "conflict"]
+        self.assertIn("property unit", issue["message"])
+        self.assertNotIn("already sold", issue["message"])
 
 
 # ------------------------------------------------------------------------------------------------ reinstatement

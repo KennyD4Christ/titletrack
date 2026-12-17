@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from api.serializers.reference import BuyerSerializer, SaleSerializer
+from api.serializers.sale_inventory import SALE_INVENTORY_FIELDS, SaleInventoryFieldsMixin
 from api.permissions import can_edit_obligation
 from tracker import computed
 from tracker.sale_inventory import estate_id_of, estate_name_of, plot_number_of
@@ -24,7 +25,7 @@ class ClockMixin:
         return ctx["_today"], ctx["_now"]
 
 
-class ObligationListSerializer(ClockMixin, serializers.ModelSerializer):
+class ObligationListSerializer(SaleInventoryFieldsMixin, ClockMixin, serializers.ModelSerializer):
     buyer_name = serializers.CharField(source="sale.buyer.full_name", read_only=True)
     plot_number = serializers.SerializerMethodField()          # null for a unit-only sale
     estate = serializers.SerializerMethodField()               # the sale's estate: its plot's, else its unit's
@@ -44,7 +45,7 @@ class ObligationListSerializer(ClockMixin, serializers.ModelSerializer):
     class Meta:
         model = Obligation
         fields = [
-            "id", "sale", "buyer_name", "plot_number", "estate", "estate_name",
+            "id", "sale", "buyer_name", "plot_number", "estate", "estate_name", *SALE_INVENTORY_FIELDS,
             "obligation_type", "type_name", "status", "stage",
             "owner", "owner_name", "department", "department_name", "external_party",
             "next_action", "next_review_date", "started_on", "due_date", "last_updated_at",
@@ -52,6 +53,9 @@ class ObligationListSerializer(ClockMixin, serializers.ModelSerializer):
             "can_edit",
         ]
         read_only_fields = fields
+
+    def inventory_sale(self, obj):
+        return obj.sale
 
     def get_plot_number(self, obj):
         return plot_number_of(obj.sale)

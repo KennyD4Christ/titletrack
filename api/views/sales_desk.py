@@ -15,13 +15,15 @@ from api.serializers.sales import (
 from tracker import sale_document_services as sale_documents
 from tracker import services
 from tracker.models import Buyer, Obligation, Payment, Sale
-from tracker.sale_inventory import in_estate, matches_inventory_text, select_related_paths
+from tracker.sale_inventory import in_estate, matches_inventory_text, of_kind, select_related_paths
 
 
 class SaleDeskFilter(df.FilterSet):
     status = df.ChoiceFilter(field_name="status", choices=Sale.Status.choices)
     estate = df.NumberFilter(method="filter_estate")               # the sale's estate: its plot's, else its unit's
     fully_paid = df.BooleanFilter(method="filter_fully_paid")
+    # What the sale sells: the backend's own sale kinds (services.SALE_TYPES), nothing invented.
+    sale_kind = df.ChoiceFilter(choices=[(kind, kind.capitalize()) for kind in services.SALE_TYPES], method="filter_sale_kind")
     q = df.CharFilter(method="filter_q")
 
     class Meta:
@@ -30,6 +32,9 @@ class SaleDeskFilter(df.FilterSet):
 
     def filter_estate(self, qs, name, value):
         return qs.filter(in_estate(value))
+
+    def filter_sale_kind(self, qs, name, value):
+        return qs.filter(of_kind(value))
 
     def filter_fully_paid(self, qs, name, value):
         return qs.filter(amount_paid__gte=F("price")) if value else qs.filter(amount_paid__lt=F("price"))

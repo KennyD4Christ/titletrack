@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SALE_KIND_OPTIONS } from "../../utils/saleInventory.js";
 
 export default function SaleFilters({ filters, estates = [], onChange, onClear }) {
   const [text, setText] = useState(filters.q || "");
@@ -8,7 +9,7 @@ export default function SaleFilters({ filters, estates = [], onChange, onClear }
     <form className="filters" onSubmit={(e) => { e.preventDefault(); onChange({ q: text.trim() }); }} role="search">
       <label>
         Search
-        <input type="search" value={text} placeholder="Buyer, phone or plot" onChange={(e) => setText(e.target.value)} />
+        <input type="search" value={text} placeholder="Buyer, phone, plot or unit" onChange={(e) => setText(e.target.value)} />
       </label>
       <label>
         Status
@@ -23,6 +24,13 @@ export default function SaleFilters({ filters, estates = [], onChange, onClear }
         <select value={filters.estate || ""} onChange={(e) => onChange({ estate: e.target.value })}>
           <option value="">All</option>
           {estates.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </label>
+      <label>
+        Sale type
+        <select value={filters.sale_kind || ""} onChange={(e) => onChange({ sale_kind: e.target.value })}>
+          <option value="">All</option>
+          {SALE_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       <label>

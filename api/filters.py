@@ -7,7 +7,7 @@ from django_filters import rest_framework as df
 
 from tracker.computed import STALE_RED_DAYS
 from tracker.models import Obligation
-from tracker.sale_inventory import in_estate, matches_inventory_text
+from tracker.sale_inventory import KINDS, in_estate, matches_inventory_text, of_kind
 
 OPEN = Q(status__in=Obligation.OPEN_STATUSES) & Q(sale__status="active")   # active work only
 
@@ -19,6 +19,8 @@ class CharInFilter(df.BaseInFilter, df.CharFilter):
 class ObligationFilter(df.FilterSet):
     status = CharInFilter(field_name="status", lookup_expr="in")
     estate = df.NumberFilter(method="filter_estate")                # the sale's estate: its plot's, else its unit's
+    # What the sale sells (plot / unit / package): the backend's own sale kinds, as on the Sales desk. An invented value is a 400.
+    sale_kind = df.ChoiceFilter(choices=[(kind, kind.capitalize()) for kind in KINDS], method="filter_sale_kind")
     type = df.NumberFilter(field_name="obligation_type_id")
     owner = df.NumberFilter(field_name="owner_id")
     department = df.NumberFilter(field_name="department_id")
@@ -61,6 +63,9 @@ class ObligationFilter(df.FilterSet):
 
     def filter_estate(self, qs, name, value):
         return qs.filter(in_estate(value, "sale__"))
+
+    def filter_sale_kind(self, qs, name, value):
+        return qs.filter(of_kind(value, "sale__"))
 
     def filter_due_within(self, qs, name, value):
         days = max(0, min(int(value), 365))

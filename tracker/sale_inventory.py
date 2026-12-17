@@ -19,6 +19,14 @@ inventory, not from a sale, and are unchanged.
 from django.db.models import F, Q
 from django.db.models.functions import Coalesce
 
+from .property_categories import PropertyCategory
+
+# The three kinds of sale, as kind_of() reports them and as the Sales desk's `sale_kind` filter accepts them. They are
+# the same strings as tracker.services.SALE_PLOT / SALE_UNIT / SALE_PACKAGE (a test pins the two together); they are
+# repeated here because services imports this module.
+KIND_PLOT, KIND_UNIT, KIND_PACKAGE = "plot", "unit", "package"
+KINDS = (KIND_PLOT, KIND_UNIT, KIND_PACKAGE)
+
 
 # ---------------------------------------------------------------------------------------------------- query helpers
 def estate_id_expr(prefix=""):
@@ -42,6 +50,19 @@ def matches_inventory_text(value, prefix=""):
             | Q(**{f"{prefix}unit__identifier__icontains": value}))
 
 
+def of_kind(kind, prefix=""):
+    """A Q that keeps the sales (or rows reaching a sale) of one kind. Built only from the plot and unit columns of
+    the sale itself, exactly as kind_of() reads them, so the filter and the serialized `sale_kind` cannot disagree."""
+    has_plot, has_unit = f"{prefix}plot__isnull", f"{prefix}unit__isnull"
+    if kind == KIND_PACKAGE:
+        return Q(**{has_plot: False, has_unit: False})
+    if kind == KIND_PLOT:
+        return Q(**{has_plot: False, has_unit: True})
+    if kind == KIND_UNIT:
+        return Q(**{has_plot: True, has_unit: False})
+    raise ValueError(f"Unknown sale kind {kind!r}.")
+
+
 def select_related_paths(prefix=""):
     """The select_related() paths that make the Python helpers below free of queries."""
     return [f"{prefix}plot__estate", f"{prefix}unit__estate"]
@@ -51,13 +72,36 @@ def select_related_paths(prefix=""):
 def kind_of(sale):
     """"package" (plot and unit), "plot" or "unit"."""
     if sale.plot_id is not None and sale.unit_id is not None:
-        return "package"
-    return "plot" if sale.plot_id is not None else "unit"
+        return KIND_PACKAGE
+    return KIND_PLOT if sale.plot_id is not None else KIND_UNIT
 
 
 def plot_number_of(sale):
     """The plot's number, or None for a unit-only sale. The API field stays `plot_number` and is null in that case."""
     return sale.plot.plot_number if sale.plot_id is not None else None
+
+
+def category_label_of(code):
+    """The backend's own label for a category code (\"Detached house\"); the code itself if it is not a known one."""
+    if not code:
+        return None
+    try:
+        return PropertyCategory(code).label
+    except ValueError:
+        return code
+
+
+def unit_identifier_of(sale):
+    """The unit's identifier, or None for a plot-only sale. (The querysets select_related the unit: no query.)"""
+    return sale.unit.identifier if sale.unit_id is not None else None
+
+
+def unit_category_of(sale):
+    return sale.unit.category if sale.unit_id is not None else None
+
+
+def unit_category_label_of(sale):
+    return category_label_of(unit_category_of(sale))
 
 
 def _estate_holder(sale):

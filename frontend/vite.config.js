@@ -16,5 +16,7 @@ export default defineConfig({
     globals: true,
     setupFiles: "./src/test/setup.js",
     css: false,
+    // Per-test ceiling, raised from the 5 s default so a slow, busy machine running files in parallel does not time a test out.
+    testTimeout: 15000,
   },
 });

@@ -1,0 +1,52 @@
+{
+  "as_of": "2026-11-23T09:00:00+01:00",
+  "units_enabled": false,
+  "plots": {
+    "total": 370,
+    "available": 298,
+    "sold": 72
+  },
+  "units": null,
+  "by_estate": [
+    {
+      "estate_id": 5,
+      "estate": "Green Valley Estate",
+      "plots": {
+        "total": 120,
+        "available": 90,
+        "sold": 30
+      },
+      "units": null
+    },
+    {
+      "estate_id": 8,
+      "estate": "Palm Heights",
+      "plots": {
+        "total": 80,
+        "available": 68,
+        "sold": 12
+      },
+      "units": null
+    },
+    {
+      "estate_id": 6,
+      "estate": "Royal Gardens",
+      "plots": {
+        "total": 100,
+        "available": 75,
+        "sold": 25
+      },
+      "units": null
+    },
+    {
+      "estate_id": 7,
+      "estate": "Sunrise Court",
+      "plots": {
+        "total": 70,
+        "available": 65,
+        "sold": 5
+      },
+      "units": null
+    }
+  ]
+}

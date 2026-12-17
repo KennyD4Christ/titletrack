@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from api.permissions import can
 from api.serializers.reference import BuyerSerializer
+from api.serializers.sale_inventory import SALE_INVENTORY_FIELDS, SaleInventoryFieldsMixin
 from tracker.models import (
     Buyer, DocumentType, Estate, Obligation, Payment, PropertyUnit, Sale, SaleDocument, SaleEvent,
 )
@@ -26,7 +27,7 @@ def _day(value):
     return value.isoformat() if value else None
 
 
-class SaleDeskListSerializer(serializers.ModelSerializer):
+class SaleDeskListSerializer(SaleInventoryFieldsMixin, serializers.ModelSerializer):
     """One row of the Sales page. Needs a queryset annotated with obligations_total / obligations_open."""
     buyer_name = serializers.CharField(source="buyer.full_name", read_only=True)
     buyer_phone = serializers.CharField(source="buyer.phone", read_only=True)
@@ -44,6 +45,7 @@ class SaleDeskListSerializer(serializers.ModelSerializer):
         model = Sale
         fields = [
             "id", "buyer", "buyer_name", "buyer_phone", "plot", "plot_number", "estate", "estate_name",
+            *SALE_INVENTORY_FIELDS,
             "price", "amount_paid", "balance_due", "is_fully_paid", "sale_date", "fully_paid_on", "status",
             "cancelled_at", "cancel_reason", "obligations_total", "obligations_open",
         ]

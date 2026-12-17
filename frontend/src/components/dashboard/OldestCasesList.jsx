@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import AgeBadge from "../common/AgeBadge.jsx";
 import StatusBadge from "../common/StatusBadge.jsx";
+import { placeLine } from "../../utils/saleInventory.js";
 
 export default function OldestCasesList({ rows }) {
   if (!rows.length) return null;
@@ -13,7 +14,7 @@ export default function OldestCasesList({ rows }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td><Link to={`/obligations/${r.id}`}>{r.buyer_name}</Link><div className="muted small">{r.estate_name} · {r.plot_number}</div></td>
+                <td><Link to={`/obligations/${r.id}`}>{r.buyer_name}</Link><div className="muted small">{placeLine(r)}</div></td>
                 <td>{r.type_name}</td>
                 <td><AgeBadge daysOutstanding={r.days_outstanding} daysOverdue={r.days_overdue} /></td>
                 <td><StatusBadge status={r.status} /></td>

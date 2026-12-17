@@ -12,7 +12,7 @@ from api.tests.inventory_fixtures import InventoryApiBase
 from tracker import services
 from tracker.models import Buyer, Plot, Sale
 
-PUBLIC_KEYS = {"id", "plot_number", "status"}
+PUBLIC_KEYS = {"id", "plot_number", "status", "inventory_registered"}
 SALES_KEYS = PUBLIC_KEYS | {"payment_state", "active_sale_id"}
 # Anything that would identify a buyer or reveal money or dates. None may ever appear in a board response.
 FORBIDDEN = {"buyer", "buyer_name", "buyer_phone", "phone", "email", "full_name", "price", "amount_paid",
@@ -64,8 +64,17 @@ class PlotBoardContentTests(BoardBase):
         self.mixed_estate()
         body = self.get("md").data
         rows = {r["plot_number"]: r for r in body["plots"]}
-        self.assertEqual(rows["A-1"], {"id": self.p["A-1"].pk, "plot_number": "A-1", "status": "available",
-                                       "payment_state": None, "active_sale_id": None})
+        self.assertEqual(
+            rows["A-1"],
+            {
+                "id": self.p["A-1"].pk,
+                "plot_number": "A-1",
+                "status": "available",
+                "inventory_registered": True,
+                "payment_state": None,
+                "active_sale_id": None,
+            },
+        )
         self.assertEqual((rows["A-2"]["status"], rows["A-2"]["payment_state"], rows["A-2"]["active_sale_id"]),
                          ("sold", "part_paid", self.s_part.pk))
         self.assertEqual((rows["A-3"]["status"], rows["A-3"]["payment_state"], rows["A-3"]["active_sale_id"]),
@@ -133,6 +142,30 @@ class PlotBoardVisibilityTests(BoardBase):
             visible_values = {str(value) for value in all_values(body)}
             for secret in ("Ada Obi", "0801", "ada@x.test", "1000", "400"):
                 self.assertNotIn(secret, visible_values, f"{role} saw {secret!r}")
+
+    def test_every_role_receives_plot_registration_status(self):
+        registered = self.plot("REGISTERED")
+        unregistered = Plot.objects.create(
+            company=self.a,
+            estate=self.estate,
+            plot_number="UNREGISTERED",
+        )
+
+        for role in sorted(ALL_ROLES):
+            with self.subTest(role=role):
+                rows = {
+                    row["plot_number"]: row
+                    for row in self.get(role).data["plots"]
+                }
+
+                self.assertIs(
+                    rows["REGISTERED"]["inventory_registered"],
+                    True,
+                )
+                self.assertIs(
+                    rows["UNREGISTERED"]["inventory_registered"],
+                    False,
+                )
 
 
 class PlotBoardAccessTests(BoardBase):

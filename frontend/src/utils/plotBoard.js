@@ -39,3 +39,14 @@ export function summarise(plots) {
     fullyPaid: count((p) => p.payment_state === "fully_paid"),
   };
 }
+
+/** The house that stands on a plot. The backend adds `linked_house*` to every board row only while the property-unit
+ *  feature is on (and then they are null for a plot with no house), so the fields' absence means "feature off". */
+export const boardShowsHouses = (plots) => plots.some((plot) => "linked_house" in plot);
+export const hasLinkedHouse = (plot) => plot?.linked_house !== null && plot?.linked_house !== undefined;
+export const linkedHouseLabel = (plot) => {
+  if (!hasLinkedHouse(plot)) return null;
+  return plot.linked_house_category_label ? `${plot.linked_house_category_label} ${plot.linked_house_identifier}` : plot.linked_house_identifier;
+};
+/** Why a plot with a house on it cannot be sold as land alone. The server refuses it too (plot_has_linked_house). */
+export const houseStandsHereMessage = (plot) => `House ${plot.linked_house_identifier} stands here: sell it as a package.`;

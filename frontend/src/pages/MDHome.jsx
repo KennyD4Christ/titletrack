@@ -5,6 +5,7 @@ import EstateBreakdownTable from "../components/dashboard/EstateBreakdownTable.j
 import TypeBreakdownTable from "../components/dashboard/TypeBreakdownTable.jsx";
 import DelayReasons from "../components/dashboard/DelayReasons.jsx";
 import OldestCasesList from "../components/dashboard/OldestCasesList.jsx";
+import InventorySummary from "../components/dashboard/InventorySummary.jsx";
 import { plural } from "../utils/format.js";
 
 export default function MDHome({ data }) {
@@ -18,6 +19,7 @@ export default function MDHome({ data }) {
         <AgeingChart ageing={data.ageing} />
         <DelayReasons rows={data.delay_reasons} />
       </div>
+      <InventorySummary />
       <EstateBreakdownTable rows={data.by_estate} />
       <TypeBreakdownTable rows={data.by_type} />
       <OldestCasesList rows={data.oldest} />

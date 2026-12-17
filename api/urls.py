@@ -9,6 +9,8 @@ from api.views.imports import ImportBatchViewSet
 from api.views.inventory import InventoryEstateViewSet, InventoryPlotViewSet
 from api.views.units import InventoryUnitViewSet, UnitBoardView, UnitViewSet
 from api.views.plot_board import PlotBoardView
+from api.views.exports import ExportsViewSet
+from api.views.reports import ReportsViewSet
 from api.views.obligations import ObligationTypeViewSet, ObligationViewSet
 from api.views.reference import (
     BuyerViewSet, DepartmentViewSet, EstateViewSet, PlotViewSet, SaleViewSet, UserViewSet,
@@ -33,6 +35,10 @@ router.register("sale-documents", SaleDocumentViewSet, basename="sale-document")
 router.register("obligations", ObligationViewSet, basename="obligation")
 router.register("imports", ImportBatchViewSet, basename="import")
 router.register("dashboard", DashboardViewSet, basename="dashboard")
+# Reports by kind of sale (plot / unit / package). Additive: the dashboard payloads above are unchanged.
+router.register("reports", ReportsViewSet, basename="reports")
+# CSV exports (the first use of the `export` action; every one also needs the read permission of its data).
+router.register("exports", ExportsViewSet, basename="exports")
 # Estate and plot inventory writes (MD and Manager). /api/estates/ and /api/plots/ above stay read-only.
 router.register("inventory/estates", InventoryEstateViewSet, basename="inventory-estate")
 router.register("inventory/plots", InventoryPlotViewSet, basename="inventory-plot")

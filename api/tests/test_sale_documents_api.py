@@ -18,6 +18,7 @@ from tracker.models import (
 
 ROW_KEYS = {
     "id", "sale", "sale_status", "buyer_name", "plot_number", "estate_name", "document_type", "name",
+    "sale_kind", "unit", "unit_identifier", "unit_category", "unit_category_label",
     "catalogue_name", "state", "display_status", "is_overdue", "issued_on", "reference", "issued_by_name",
     "issued_at", "not_applicable_reason", "not_applicable_by_name", "not_applicable_at", "obligation",
     "obligation_status", "due_date", "owner_name", "added_by_name", "added_at", "can",
