@@ -1,0 +1,82 @@
+/* Manager dashboard.
+ *
+ * Everything here is under `.manager-dash` or an `mgr-` class name, so it cannot change any other page. The Managing
+ * Director's dashboard has its own separate stylesheet (dashboard.css) and the two share no rules. Colours, radius and
+ * fonts come from the variables already defined in app.css. */
+
+.manager-dash {
+  --mgr-gap: 1.25rem;
+  --mgr-card-pad: 1.25rem 1.5rem;
+  --mgr-soft: #f7f9fa;
+  --mgr-track: #edf0f3;
+  --mgr-age1: #98c9be; --mgr-age2: #e9d28a; --mgr-age3: #e0a23b; --mgr-age4: var(--danger);
+  --mgr-warn: #b7791f; --mgr-free: #cfd8e0;
+  display: grid; gap: var(--mgr-gap); min-width: 0;
+}
+.manager-dash h3 { margin: 1.25rem 0 .5rem; font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.manager-dash h3:first-of-type { margin-top: 0; }
+.manager-dash a:focus-visible, .manager-dash button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
+/* cards */
+.mgr-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: var(--mgr-card-pad); min-width: 0; }
+.mgr-card-title { margin: 0 0 .9rem; font-size: .95rem; font-weight: 600; letter-spacing: -.005em; }
+.mgr-card-title-lg { font-size: 1.1rem; }
+.mgr-card-foot { margin: auto 0 0; padding-top: 1rem; }
+.manager-dash .card-heading { margin-bottom: .9rem; } .manager-dash .card-heading .mgr-card-title { margin: 0; }
+.mgr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--mgr-gap); align-items: start; }
+.mgr-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--mgr-gap); align-items: stretch; }
+
+/* exposure */
+.mgr-exposure { display: flex; flex-direction: column; }
+.mgr-hero { margin: 0; font-size: clamp(1.8rem, 4vw, 2.4rem); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mgr-sub { margin: .35rem 0 0; color: var(--muted); }
+.mgr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 1.25rem 0 0; border-top: 1px solid var(--line); }
+.mgr-kpis > div { padding: .9rem 1rem .1rem 0; }
+.mgr-kpis dt { font-size: .78rem; color: var(--muted); }
+.mgr-kpis dd { margin: .15rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* attention tiles */
+.mgr-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.mgr-tile { display: flex; flex-direction: column; gap: .2rem; padding: .75rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--mgr-soft); color: var(--ink); text-decoration: none; transition: border-color .12s, box-shadow .12s; }
+.mgr-tile:hover { border-color: var(--brand); box-shadow: 0 1px 4px rgba(16, 49, 47, .1); }
+.mgr-tile.is-lead { background: var(--danger-soft); border-color: #efc2bd; }
+.mgr-tile-count { font-size: 1.7rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.mgr-tile.is-lead .mgr-tile-count { color: var(--danger); }
+.mgr-tile-label { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); }
+.mgr-dot { width: .5rem; height: .5rem; border-radius: 50%; background: transparent; flex: none; }
+.mgr-tile.tone-danger .mgr-dot { background: var(--danger); } .mgr-tile.tone-warn .mgr-dot { background: var(--mgr-warn); }
+
+/* ageing bar and list */
+.mgr-seg { display: flex; height: .7rem; border-radius: 999px; overflow: hidden; background: var(--mgr-track); margin-bottom: .9rem; }
+.mgr-seg-part { display: block; flex: none; height: 100%; }
+.tone-age1 { background: var(--mgr-age1); } .tone-age2 { background: var(--mgr-age2); } .tone-age3 { background: var(--mgr-age3); } .tone-age4 { background: var(--mgr-age4); }
+.mgr-swatch { width: .7rem; height: .7rem; border-radius: 3px; flex: none; }
+.mgr-age-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .5rem 1.5rem; }
+.mgr-age-list li { display: flex; align-items: center; gap: .6rem; }
+.mgr-age-list a { flex: 1; } .mgr-age-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* inventory counts */
+.mgr-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 1rem; }
+.mgr-facts dt { font-size: .76rem; color: var(--muted); } .mgr-facts dd { margin: .1rem 0 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* tables */
+.manager-dash .table-wrap { overflow-x: auto; margin-top: .25rem; }
+.mgr-table { min-width: 560px; font-size: .9rem; }
+.mgr-table-workload { min-width: 640px; } .mgr-table-cases { min-width: 760px; }
+.mgr-table th { font-size: .72rem; padding: .5rem .7rem; background: var(--mgr-soft); }
+.mgr-table td { padding: .7rem; }
+.mgr-table tbody tr:hover td { background: var(--mgr-soft); }
+.mgr-table a { text-decoration: none; font-weight: 500; } .mgr-table a:hover { text-decoration: underline; }
+.mgr-table .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mgr-name { font-weight: 500; }
+.mgr-count.is-zero { color: var(--muted); }
+.mgr-count.is-danger { color: var(--danger); font-weight: 700; } .mgr-count.is-warn { color: var(--mgr-warn); font-weight: 700; }
+.mgr-table tr.is-overdue td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.manager-dash .badge-overdue { font-weight: 700; border: 1px solid #efc2bd; }
+
+@media (max-width: 760px) { .mgr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .manager-dash { --mgr-card-pad: 1rem; --mgr-gap: 1rem; }
+  .mgr-tile-count { font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .mgr-tile { transition: none; } }

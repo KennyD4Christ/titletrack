@@ -3,7 +3,7 @@ with fields taken away: the public one cannot leak what it does not have.
 
 Public (every role): id, plot_number, status (available or sold), and inventory_registered (whether the plot has
 been formally registered for sale).
-Sales-capable (roles with view_sales, today MD and Manager): the same plus payment_state and active_sale_id, the
+Sales-capable (roles with view_sales: MD, Manager and Sales): the same plus payment_state and active_sale_id, the
 sale to open. Neither contains a buyer, a price, an amount or a date: those come only from the Sales desk's own
 endpoint, which enforces its own permission. Tests pin the exact key sets.
 

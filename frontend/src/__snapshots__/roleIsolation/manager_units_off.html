@@ -1,0 +1,327 @@
+<div class="manager-dash">
+<div class="mgr-overview">
+<section class="mgr-card" aria-labelledby="attention-title">
+<h2 id="attention-title" class="mgr-card-title">What needs attention</h2>
+<div class="mgr-tiles">
+<a class="mgr-tile is-lead tone-danger" href="/obligations?overdue=1">
+<span class="mgr-tile-count">319</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>Overdue</span>
+</a>
+<a class="mgr-tile  tone-warn" href="/obligations?due_within=7">
+<span class="mgr-tile-count">7</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>Due this week</span>
+</a>
+<a class="mgr-tile  tone-warn" href="/obligations?stale=1">
+<span class="mgr-tile-count">297</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>Not updated in 14+ days</span>
+</a>
+<a class="mgr-tile  " href="/obligations?status=awaiting_external">
+<span class="mgr-tile-count">218</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>Waiting on others</span>
+</a>
+<a class="mgr-tile  tone-warn" href="/obligations?incomplete=1">
+<span class="mgr-tile-count">171</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>Need an owner or next action</span>
+</a>
+<a class="mgr-tile  " href="/obligations?open=1">
+<span class="mgr-tile-count">603</span>
+<span class="mgr-tile-label">
+<span class="mgr-dot" aria-hidden="true">
+</span>All open</span>
+</a>
+</div>
+</section>
+<section class="mgr-card mgr-exposure" aria-labelledby="exposure-title">
+<h2 id="exposure-title" class="mgr-card-title">Collected, but documents still owed</h2>
+<p class="mgr-hero">₦5,528,950,000</p>
+<p class="mgr-sub">across 264 buyers</p>
+<dl class="mgr-kpis">
+<div>
+<dt>Average wait</dt>
+<dd>189 days</dd>
+</div>
+<div>
+<dt>Fully paid buyers waiting</dt>
+<dd>257 (₦5,463,000,000)</dd>
+</div>
+</dl>
+<p class="mgr-card-foot">
+<span class="export-control">
+<button type="button" class="btn btn-small" title="Exposure for the company, by kind of sale and by estate." aria-busy="false">Download CSV</button>
+</span>
+</p>
+</section>
+</div>
+<section class="mgr-card mgr-workload" aria-labelledby="workload-title">
+<h2 id="workload-title" class="mgr-card-title mgr-card-title-lg">Who holds the ball</h2>
+<h3>By department</h3>
+<div class="table-wrap">
+<table class="mgr-table mgr-table-workload">
+<thead>
+<tr>
+<th>Department</th>
+<th class="num">Open</th>
+<th class="num">Overdue</th>
+<th class="num">Not updated</th>
+<th class="num">Waiting on others</th>
+<th class="num">No owner</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="mgr-name">Legal</td>
+<td class="num mgr-count">413</td>
+<td class="num mgr-count is-danger">182</td>
+<td class="num mgr-count">215</td>
+<td class="num mgr-count">145</td>
+<td class="num mgr-count is-warn">124</td>
+</tr>
+<tr>
+<td class="mgr-name">Survey</td>
+<td class="num mgr-count">132</td>
+<td class="num mgr-count is-danger">79</td>
+<td class="num mgr-count">57</td>
+<td class="num mgr-count">49</td>
+<td class="num mgr-count is-warn">36</td>
+</tr>
+<tr>
+<td class="mgr-name">Documentation</td>
+<td class="num mgr-count">58</td>
+<td class="num mgr-count is-danger">58</td>
+<td class="num mgr-count">25</td>
+<td class="num mgr-count">24</td>
+<td class="num mgr-count is-warn">11</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h3>By person</h3>
+<div class="table-wrap">
+<table class="mgr-table mgr-table-workload">
+<thead>
+<tr>
+<th>Person</th>
+<th>Departments</th>
+<th class="num">Open</th>
+<th class="num">Overdue</th>
+<th class="num">Not updated</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="mgr-name">
+<a href="/obligations?owner=14&amp;open=1">Ngozi Eze</a>
+</td>
+<td>Legal</td>
+<td class="num mgr-count">289</td>
+<td class="num mgr-count is-danger">125</td>
+<td class="num mgr-count">99</td>
+</tr>
+<tr>
+<td class="mgr-name">
+<a href="/obligations?owner=13&amp;open=1">Tunde Balogun</a>
+</td>
+<td>Survey</td>
+<td class="num mgr-count">96</td>
+<td class="num mgr-count is-danger">58</td>
+<td class="num mgr-count">27</td>
+</tr>
+<tr>
+<td class="mgr-name">
+<a href="/obligations?owner=12&amp;open=1">Aisha Bello</a>
+</td>
+<td>Documentation</td>
+<td class="num mgr-count">47</td>
+<td class="num mgr-count is-danger">47</td>
+<td class="num mgr-count">14</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="mgr-card" aria-labelledby="ageing-title">
+<h2 id="ageing-title" class="mgr-card-title">How long documents have been outstanding</h2>
+<span class="mgr-seg" aria-hidden="true">
+<span class="mgr-seg-part tone-age1" style="width: 20.8955223880597%;">
+</span>
+<span class="mgr-seg-part tone-age2" style="width: 12.437810945273633%;">
+</span>
+<span class="mgr-seg-part tone-age3" style="width: 6.467661691542288%;">
+</span>
+<span class="mgr-seg-part tone-age4" style="width: 60.19900497512438%;">
+</span>
+</span>
+<ul class="mgr-age-list" aria-label="Ageing">
+<li>
+<span class="mgr-swatch tone-age1" aria-hidden="true">
+</span>
+<a href="/obligations?age_max=30">0–30 days</a>
+<span class="mgr-age-value">126</span>
+</li>
+<li>
+<span class="mgr-swatch tone-age2" aria-hidden="true">
+</span>
+<a href="/obligations?age_min=31&amp;age_max=60">31–60 days</a>
+<span class="mgr-age-value">75</span>
+</li>
+<li>
+<span class="mgr-swatch tone-age3" aria-hidden="true">
+</span>
+<a href="/obligations?age_min=61&amp;age_max=90">61–90 days</a>
+<span class="mgr-age-value">39</span>
+</li>
+<li>
+<span class="mgr-swatch tone-age4" aria-hidden="true">
+</span>
+<a href="/obligations?age_min=91">Over 90 days</a>
+<span class="mgr-age-value">363</span>
+</li>
+</ul>
+</section>
+<section class="mgr-card" aria-labelledby="inventory-title">
+<div class="card-heading">
+<h2 id="inventory-title" class="mgr-card-title">Inventory</h2>
+<div class="export-group">
+<span class="export-control">
+<button type="button" class="btn btn-small" title="Plot and unit counts for every estate." aria-busy="false">Download inventory CSV</button>
+</span>
+</div>
+</div>
+<div>
+<div>
+<h3>Plots</h3>
+<dl class="mgr-facts">
+<div>
+<dt>Total</dt>
+<dd>370</dd>
+</div>
+<div>
+<dt>Available</dt>
+<dd>298</dd>
+</div>
+<div>
+<dt>Sold</dt>
+<dd>72</dd>
+</div>
+<div>
+<dt>Part paid</dt>
+<dd>32</dd>
+</div>
+<div>
+<dt>Fully paid</dt>
+<dd>40</dd>
+</div>
+</dl>
+</div>
+</div>
+<div class="table-wrap">
+<table class="mgr-table">
+<caption class="sr-only">Inventory by estate</caption>
+<thead>
+<tr>
+<th>Estate</th>
+<th class="num">Plots available</th>
+<th class="num">Plots sold</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Green Valley Estate</td>
+<td class="num">90</td>
+<td class="num">30</td>
+</tr>
+<tr>
+<td>Palm Heights</td>
+<td class="num">68</td>
+<td class="num">12</td>
+</tr>
+<tr>
+<td>Royal Gardens</td>
+<td class="num">75</td>
+<td class="num">25</td>
+</tr>
+<tr>
+<td>Sunrise Court</td>
+<td class="num">65</td>
+<td class="num">5</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="mgr-card" aria-labelledby="oldest-title">
+<h2 id="oldest-title" class="mgr-card-title">Oldest cases</h2>
+<div class="table-wrap">
+<table class="mgr-table mgr-table-cases">
+<thead>
+<tr>
+<th>Buyer</th>
+<th>Document</th>
+<th>Waiting</th>
+<th>Status</th>
+<th>Owner</th>
+</tr>
+</thead>
+<tbody>
+<tr class="is-overdue">
+<td class="mgr-name">
+<a href="/obligations/1577">Ibrahim Mohammed</a>
+<div class="muted small">Palm Heights · PH-035</div>
+</td>
+<td>Allocation Letter</td>
+<td>
+<span class="age">875 days<span class="badge badge-overdue">845 days overdue</span>
+</span>
+</td>
+<td>
+<span class="badge badge-awaiting_external">Awaiting external</span>
+</td>
+<td>Aisha Bello</td>
+</tr>
+<tr class="is-overdue">
+<td class="mgr-name">
+<a href="/obligations/1401">Chiamaka Adeyemi</a>
+<div class="muted small">Royal Gardens · RG-023</div>
+</td>
+<td>Allocation Letter</td>
+<td>
+<span class="age">858 days<span class="badge badge-overdue">828 days overdue</span>
+</span>
+</td>
+<td>
+<span class="badge badge-not_started">Not started</span>
+</td>
+<td>
+<span class="badge badge-unassigned">Unassigned</span>
+</td>
+</tr>
+<tr class="is-overdue">
+<td class="mgr-name">
+<a href="/obligations/1679">Zainab Abubakar</a>
+<div class="muted small">Royal Gardens · RG-043</div>
+</td>
+<td>Allocation Letter</td>
+<td>
+<span class="age">853 days<span class="badge badge-overdue">823 days overdue</span>
+</span>
+</td>
+<td>
+<span class="badge badge-in_progress">In progress</span>
+</td>
+<td>Aisha Bello</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>

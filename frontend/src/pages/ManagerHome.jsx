@@ -1,21 +1,23 @@
-import AttentionPanel from "../components/dashboard/AttentionPanel.jsx";
-import ExposureCard from "../components/dashboard/ExposureCard.jsx";
-import WorkloadTable from "../components/dashboard/WorkloadTable.jsx";
-import AgeingChart from "../components/dashboard/AgeingChart.jsx";
-import OldestCasesList from "../components/dashboard/OldestCasesList.jsx";
+import ManagerAttention from "../components/dashboard/ManagerAttention.jsx";
+import ManagerExposure from "../components/dashboard/ManagerExposure.jsx";
+import ManagerWorkload from "../components/dashboard/ManagerWorkload.jsx";
+import ManagerAgeing from "../components/dashboard/ManagerAgeing.jsx";
+import ManagerOldestCases from "../components/dashboard/ManagerOldestCases.jsx";
 import InventorySummary from "../components/dashboard/InventorySummary.jsx";
+import "../styles/manager-dashboard.css";
 
+/** The Manager's home. Everything is under `.manager-dash`; the Managing Director's page has its own, separate styling. */
 export default function ManagerHome({ data }) {
   return (
-    <div className="stack">
-      <AttentionPanel attention={data.attention} />
-      <WorkloadTable workload={data.workload} />
-      <div className="grid-2">
-        <AgeingChart ageing={data.ageing} />
-        <ExposureCard exposure={data.exposure} />
+    <div className="manager-dash">
+      <div className="mgr-overview">
+        <ManagerAttention attention={data.attention} />
+        <ManagerExposure exposure={data.exposure} />
       </div>
-      <InventorySummary />
-      <OldestCasesList rows={data.oldest} />
+      <ManagerWorkload workload={data.workload} />
+      <ManagerAgeing ageing={data.ageing} />
+      <InventorySummary variant="manager" />
+      <ManagerOldestCases rows={data.oldest} />
     </div>
   );
 }

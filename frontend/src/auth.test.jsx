@@ -69,8 +69,11 @@ describe("menu and page access by role", () => {
   it("staff get Home, My Queue, Obligations and Estates (no Import)", async () => {
     expect(await menu("staff")).toEqual(["Home", "My Queue", "Obligations", "Estates"]);
   });
-  it.each(["sales", "viewer"])("%s gets no queue, and gets Estates", async (role) => {
-    expect(await menu(role)).toEqual(["Home", "Obligations", "Estates"]);
+  it("viewer gets no queue, no Sales desk, and gets Estates", async () => {
+    expect(await menu("viewer")).toEqual(["Home", "Obligations", "Estates"]);
+  });
+  it("sales gets the Sales desk but no queue, no Import, no Staff and no Settings", async () => {
+    expect(await menu("sales")).toEqual(["Home", "Obligations", "Sales", "Estates"]);
   });
   it("shows the company, name and role in the top bar", async () => {
     mockApi(baseRoutes("staff"));

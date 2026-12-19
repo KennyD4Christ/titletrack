@@ -273,8 +273,22 @@ describe("the plot board", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
+  it("lets Sales add a sale for an available plot but offers no inventory change at all", async () => {
+    mockApi(routes({}, "sales"));
+    renderApp(`/estates/${estate.id}`);
+    await screen.findByRole("heading", { name: estate.name });
+    for (const name of ["Register plot", "Register many plots", "Edit estate"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    await pick("A-1");
+    for (const name of ["Rename plot", "Remove plot"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole("button", { name: "Add sale for this plot" })).toBeInTheDocument();
+  });
+
   it("offers no way to change anything to a role that may only look", async () => {
-    for (const role of ["staff", "sales", "viewer"]) {
+    for (const role of ["staff", "viewer"]) {
       mockApi(routes({}, role));
       const view = renderApp(`/estates/${estate.id}`);
       await screen.findByRole("heading", { name: estate.name });

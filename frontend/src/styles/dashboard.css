@@ -1,0 +1,106 @@
+/* Executive dashboard (Managing Director and Viewer homes).
+ *
+ * Everything here is under a `dash-` class name or inside `.dash`, so it cannot change any other page, and the Manager,
+ * Staff and Sales homes never use these classes. It reuses the colours and radius already defined in app.css. */
+
+.dash {
+  --dash-gap: 1.25rem;
+  --dash-card-pad: 1.25rem 1.5rem;
+  --dash-soft: #f7f9fa;
+  --dash-track: #edf0f3;
+  --dash-age1: #98c9be; --dash-age2: #e9d28a; --dash-age3: #e0a23b; --dash-age4: var(--danger);
+  --dash-part: #d08a14; --dash-free: #cfd8e0;
+  display: grid; gap: var(--dash-gap); min-width: 0;
+}
+.dash h3 { margin: 0 0 .5rem; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.dash a:focus-visible, .dash button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.dash-section { display: grid; gap: var(--dash-gap); min-width: 0; scroll-margin-top: 3.5rem; outline: none; }
+.dash-section:empty { display: none; }
+
+/* section navigation */
+.dash-nav { position: sticky; top: 0; z-index: 4; background: var(--bg); padding: .4rem 0; margin: -.4rem 0 0; }
+.dash-nav ul { list-style: none; display: flex; gap: .4rem; margin: 0; padding: 0; overflow-x: auto; }
+.dash-nav-btn { font: inherit; font-size: .85rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.dash-nav-btn:hover { border-color: var(--brand); color: var(--brand); }
+
+/* cards */
+.dash-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: var(--dash-card-pad); min-width: 0; }
+.dash-card-title { margin: 0 0 .9rem; font-size: .95rem; font-weight: 600; letter-spacing: -.005em; }
+.dash-card-foot { margin: auto 0 0; padding-top: 1rem; }
+.dash-card .card-heading { margin-bottom: .9rem; } .dash-card .card-heading .dash-card-title { margin: 0; }
+.dash-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--dash-gap); align-items: start; }
+.dash-grid-2 > .dash-card { height: 100%; }
+.dash-overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--dash-gap); align-items: stretch; }
+
+/* headline figure */
+.dash-exposure { display: flex; flex-direction: column; }
+.dash-hero { margin: 0; font-size: clamp(1.9rem, 4.2vw, 2.6rem); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dash-sub { margin: .35rem 0 0; color: var(--muted); }
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 1.25rem 0 0; border-top: 1px solid var(--line); }
+.dash-kpis > div { padding: .9rem 1rem .1rem 0; }
+.dash-kpis dt { font-size: .78rem; color: var(--muted); }
+.dash-kpis dd { margin: .15rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* attention tiles */
+.dash-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.dash-tile { display: flex; flex-direction: column; gap: .2rem; padding: .75rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--dash-soft); color: var(--ink); text-decoration: none; transition: border-color .12s, box-shadow .12s; }
+.dash-tile:hover { border-color: var(--brand); box-shadow: 0 1px 4px rgba(16, 49, 47, .1); }
+.dash-tile.is-lead { grid-column: 1 / -1; background: var(--danger-soft); border-color: #efc2bd; }
+.dash-tile.is-wide { grid-column: 1 / -1; }
+.dash-tile-count { font-size: 1.6rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dash-tile.is-lead .dash-tile-count { font-size: 2.4rem; color: var(--danger); }
+.dash-tile-label { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); }
+.dash-dot { width: .5rem; height: .5rem; border-radius: 50%; background: transparent; flex: none; }
+.dash-tile.tone-danger .dash-dot { background: var(--danger); } .dash-tile.tone-warn .dash-dot { background: var(--dash-part); }
+.dash-note { margin: .8rem 0 0; font-size: .8rem; color: var(--muted); }
+
+/* segmented bars and legends */
+.dash-seg { display: flex; height: .7rem; border-radius: 999px; overflow: hidden; background: var(--dash-track); margin-bottom: .9rem; }
+.dash-seg-part { display: block; flex: none; height: 100%; }
+.tone-age1 { background: var(--dash-age1); } .tone-age2 { background: var(--dash-age2); } .tone-age3 { background: var(--dash-age3); } .tone-age4 { background: var(--dash-age4); }
+.tone-paid { background: var(--brand); } .tone-part { background: var(--dash-part); } .tone-free { background: var(--dash-free); }
+.dash-swatch { width: .7rem; height: .7rem; border-radius: 3px; flex: none; }
+.dash-age-list, .dash-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.dash-age-list li, .dash-legend li { display: flex; align-items: center; gap: .6rem; }
+.dash-age-list a { flex: 1; } .dash-age-value, .dash-legend strong { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-legend li span:nth-child(2) { color: var(--muted); font-size: .88rem; }
+
+/* inventory snapshot */
+.dash-snap-block { min-width: 0; }
+.dash-snap-title { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; margin: 0 0 .6rem; font-weight: 600; }
+.dash-snap-total { font-weight: 400; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ranked reasons */
+.dash-ranked { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.dash-ranked-row { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; row-gap: .3rem; align-items: baseline; }
+.dash-ranked-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-ranked-track { grid-column: 1 / -1; display: block; height: .5rem; border-radius: 999px; background: var(--dash-track); overflow: hidden; }
+.dash-ranked-fill { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+
+/* detailed inventory counts */
+.dash-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .75rem 1.25rem; margin: 0 0 1rem; }
+.dash-facts dt { font-size: .76rem; color: var(--muted); } .dash-facts dd { margin: .1rem 0 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* tables */
+.dash .table-wrap { overflow-x: auto; margin-top: .25rem; }
+.dash-table { min-width: 560px; font-size: .9rem; }
+.dash-table-money { min-width: 720px; } .dash-table-cases { min-width: 980px; }
+.dash-table th { font-size: .72rem; padding: .5rem .7rem; background: var(--dash-soft); }
+.dash-table td { padding: .7rem; }
+.dash-table tbody tr:hover td { background: var(--dash-soft); }
+.dash-table a { text-decoration: none; font-weight: 500; } .dash-table a:hover { text-decoration: underline; }
+.dash-table .num { white-space: nowrap; }
+.dash-nowrap { white-space: nowrap; } .dash-wrap { min-width: 11rem; max-width: 18rem; }
+.dash-table tr.is-overdue td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.dash .badge-overdue { font-weight: 700; border: 1px solid #efc2bd; }
+.dash-overdue-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: .6rem; }
+.dash-overdue-cell a { font-weight: 700; color: var(--danger); }
+.dash-meter { display: block; width: 3.5rem; height: .4rem; border-radius: 999px; background: var(--dash-track); overflow: hidden; flex: none; }
+.dash-meter-fill { display: block; height: 100%; background: var(--danger); border-radius: 999px; }
+
+@media (max-width: 640px) {
+  .dash { --dash-card-pad: 1rem; --dash-gap: 1rem; }
+  .dash-tile-count { font-size: 1.4rem; } .dash-tile.is-lead .dash-tile-count { font-size: 2rem; }
+  .dash-section { scroll-margin-top: 3rem; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-tile { transition: none; } }

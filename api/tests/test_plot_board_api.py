@@ -117,11 +117,11 @@ class PlotBoardVisibilityTests(BoardBase):
             expected = SALES_KEYS if can(self.users[role], "view_sales") else PUBLIC_KEYS
             for row in response.data["plots"]:
                 self.assertEqual(set(row), expected, f"{role}: {row}")
-        self.assertEqual({r for r in ALL_ROLES if can(self.users[r], "view_sales")}, {"md", "manager"})
+        self.assertEqual({r for r in ALL_ROLES if can(self.users[r], "view_sales")}, {"md", "manager", "sales"})
 
     def test_roles_without_view_sales_see_sold_or_available_and_nothing_about_the_sale(self):
         self.mixed_estate()
-        for role in ("staff", "sales", "viewer"):
+        for role in ("staff", "viewer"):
             rows = {r["plot_number"]: r for r in self.get(role).data["plots"]}
             self.assertEqual({k: v["status"] for k, v in rows.items()},
                              {"A-1": "available", "A-2": "sold", "A-3": "sold", "A-4": "available"})
