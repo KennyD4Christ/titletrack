@@ -50,14 +50,22 @@ def _money(value):
     return value if value is not None else ZERO
 
 
-def sales_by_kind(company):
+def sales_by_kind(company, include_money=True):
     """Active sales and cancelled sales, each split into plot / unit / package, plus a total of the three.
 
     active[kind]:    sales, buyers, contract_value, collected, balance_due, fully_paid, part_paid
     cancelled[kind]: sales, contract_value, payments_recorded   (no collected, no balance: see the module notes)
 
     `collected` is money recorded on ACTIVE sales. `balance_due` is, per sale, the price not yet paid (never below
-    zero), summed. Neither is exposure. `fully_paid` means amount_paid >= price, as on the boards."""
+    zero), summed. Neither is exposure. `fully_paid` means amount_paid >= price, as on the boards.
+
+    `include_money=False` is the counts-only report for a role that may not see company-wide money. The money is not
+    computed and not returned (the keys do not exist, as on the public plot board), and neither are the payment-state
+    counts (fully_paid, part_paid), which describe collection across the whole book:
+    active[kind]:    sales, buyers
+    cancelled[kind]: sales"""
+    if not include_money:
+        return _sales_by_kind_counts(company)
     base = Sale.objects.filter(company=company).order_by()
     rows = (base.annotate(kind=kind_expr()).values("status", "kind").annotate(
         sales=Count("id"),
@@ -110,6 +118,26 @@ def sales_by_kind(company):
             cancelled_total[key] += block[key]
     cancelled["total"] = cancelled_total
     return {"active": active, "cancelled": cancelled, "refunds_tracked": False}
+
+
+def _sales_by_kind_counts(company):
+    """The counts-only half of sales_by_kind: the query itself selects no money column, so there is nothing to leak."""
+    base = Sale.objects.filter(company=company).order_by()
+    rows = base.annotate(kind=kind_expr()).values("status", "kind").annotate(
+        sales=Count("id"), buyers=Count("buyer", distinct=True))
+    distinct_buyers = {r["status"]: r["buyers"] for r in
+                       base.values("status").annotate(buyers=Count("buyer", distinct=True))}
+    by = {(r["status"], r["kind"]): r for r in rows}
+    active, cancelled = {}, {}
+    for kind in KINDS:
+        r = by.get((Sale.Status.ACTIVE, kind))
+        active[kind] = {"sales": r["sales"] if r else 0, "buyers": r["buyers"] if r else 0}
+        r = by.get((Sale.Status.CANCELLED, kind))
+        cancelled[kind] = {"sales": r["sales"] if r else 0}
+    active["total"] = {"sales": sum(block["sales"] for block in active.values()),
+                       "buyers": distinct_buyers.get(Sale.Status.ACTIVE, 0)}      # distinct, never a sum of the rows
+    cancelled["total"] = {"sales": sum(block["sales"] for block in cancelled.values())}
+    return {"active": active, "cancelled": cancelled}
 
 
 def exposure_by_kind(company):

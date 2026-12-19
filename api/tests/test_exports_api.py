@@ -72,9 +72,13 @@ class AccessTests(ExportBase):
         # Give EVERY role the export permission: the data's own permission still decides.
         widened = {**permissions.MATRIX, "export": set(permissions.ALL_ROLES)}
         with mock.patch.dict(permissions.MATRIX, widened):
-            for user in (self.staff_legal, self.sales, self.viewer):
+            # Staff and Viewer have no view_sales. (Sales has view_sales since the Sales role permissions, so with
+            # `export` widened like this it would pass: its refusal rests on `export`, tested in
+            # test_sales_role_permissions and test_sales_export_is_for_md_and_manager_only.)
+            for user in (self.staff_legal, self.viewer):
                 self.assertEqual(self.get("exports-sales", user).status_code, 403, user.role)
             self.assertEqual(self.get("exports-exposure", self.staff_legal).status_code, 403)    # no view_dashboard
+            self.assertEqual(self.get("exports-exposure", self.sales).status_code, 403)          # no view_dashboard
             self.assertEqual(self.get("exports-sales", self.manager).status_code, 200)
 
     def test_the_read_permission_alone_is_never_enough_either(self):
@@ -86,7 +90,7 @@ class AccessTests(ExportBase):
 
     def test_the_permission_matrix_is_unchanged(self):
         self.assertEqual(permissions.MATRIX["export"], {permissions.MD, permissions.MANAGER, permissions.VIEWER})
-        self.assertEqual(permissions.MATRIX["view_sales"], {permissions.MD, permissions.MANAGER})
+        self.assertEqual(permissions.MATRIX["view_sales"], {permissions.MD, permissions.MANAGER, permissions.SALES})
 
     def test_nothing_else_in_the_api_uses_the_export_permission(self):
         views = pathlib.Path(__file__).resolve().parents[1] / "views"

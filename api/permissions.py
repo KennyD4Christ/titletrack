@@ -41,11 +41,18 @@ MATRIX = {
     # Staff accounts: which roles each may manage is decided in tracker/staff_services.py (ROLE_MANAGES).
     "manage_users": {MD, MANAGER},
     # Sales desk: separate actions on purpose, so a Finance role can be added later by editing one line each.
-    "view_sales": {MD, MANAGER},
-    "add_sale": {MD, MANAGER},
-    "record_payment": {MD, MANAGER},
+    # The Sales role runs the day-to-day sales process with the four actions below. It deliberately does NOT hold
+    # reverse_payment, manage_sales (cancel / reinstate), manage_sale_documents, issue_document, manage_inventory,
+    # view_dashboard or export: those stay with MD and Manager (see the Sales role permissions notes).
+    "view_sales": {MD, MANAGER, SALES},
+    "add_sale": {MD, MANAGER, SALES},
+    "record_payment": {MD, MANAGER, SALES},
     "reverse_payment": {MD, MANAGER},
-    "edit_buyer": {MD, MANAGER},
+    "edit_buyer": {MD, MANAGER, SALES},
+    # Company-wide money drawn from every sale (contract value, collected, balance due, payments on cancelled
+    # sales). view_sales lets a role work with individual sales and see counts; this is the separate, narrower key
+    # for the company-wide totals, so widening view_sales can never widen the totals. Checked by the API, not the screen.
+    "view_sales_financials": {MD, MANAGER},
     "upload_attachment": {MD, MANAGER, STAFF},
     "download_attachment": {MD, MANAGER, STAFF, VIEWER},
     "buyer_message": {MD, MANAGER, STAFF, SALES},

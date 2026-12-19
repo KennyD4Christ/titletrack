@@ -2,7 +2,8 @@
   "actions": {
     "add_sale": [
       "manager",
-      "md"
+      "md",
+      "sales"
     ],
     "bulk_update": [
       "manager",
@@ -22,7 +23,8 @@
     ],
     "edit_buyer": [
       "manager",
-      "md"
+      "md",
+      "sales"
     ],
     "edit_obligation": [
       "manager",
@@ -72,7 +74,8 @@
     ],
     "record_payment": [
       "manager",
-      "md"
+      "md",
+      "sales"
     ],
     "reverse_payment": [
       "manager",
@@ -128,6 +131,11 @@
       "viewer"
     ],
     "view_sales": [
+      "manager",
+      "md",
+      "sales"
+    ],
+    "view_sales_financials": [
       "manager",
       "md"
     ],

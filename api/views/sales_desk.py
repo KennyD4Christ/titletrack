@@ -110,8 +110,9 @@ def _created(obligations):
 
 
 class SalesDeskViewSet(CompanyScopedMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
-    """The Sales desk: MD and Manager only. Every write goes through tracker/services.py. Company-scoped, so
-    another company's sale is a 404. The read-only /api/sales/ route is unchanged."""
+    """The Sales desk: MD, Manager and Sales (cancelling, reinstating and reversing a payment stay MD and Manager).
+    Every write goes through tracker/services.py. Company-scoped, so another company's sale is a 404. The read-only
+    /api/sales/ route is unchanged."""
     queryset = (
         Sale.objects.select_related(*select_related_paths(), "buyer")
         .annotate(

@@ -5,7 +5,7 @@ automatic obligations, rollback) are also tested directly in tracker/test_sale_c
 from datetime import timedelta
 from unittest import mock
 
-from api.permissions import MANAGER, MATRIX, MD
+from api.permissions import MANAGER, MATRIX, MD, SALES
 from api.tests.test_sales_desk import DeskBase
 from tracker import inventory_services
 from tracker import document_services as catalogue
@@ -287,8 +287,10 @@ class PermissionApiTests(DocumentsApiBase):
         super().setUp()
         self.entry_a, self.entry_b = self.entry("Survey Plan"), self.entry("Certificate of Occupancy")
 
-    def test_the_role_matrix_is_unchanged(self):
-        for action in ("add_sale", "manage_sale_documents", "issue_document"):
+    def test_the_document_actions_stay_with_md_and_manager(self):
+        # add_sale itself now includes Sales (the Sales role permissions); choosing documents never does.
+        self.assertEqual(MATRIX["add_sale"], {MD, MANAGER, SALES})
+        for action in ("manage_sale_documents", "issue_document"):
             self.assertEqual(MATRIX[action], {MD, MANAGER}, action)
 
     def test_other_roles_and_outsiders_are_refused_and_nothing_is_written(self):

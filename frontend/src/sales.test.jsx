@@ -89,16 +89,30 @@ describe("sales list", () => {
     expect(await screen.findByText("No sales match these filters.")).toBeInTheDocument();
   });
 
-  it("is for MD and Manager only", async () => {
-    for (const role of ["staff", "sales", "viewer"]) {
+  it("is for MD, Manager and Sales only", async () => {
+    for (const role of ["staff", "viewer"]) {
       mockApi(routes({}, role));
       const { unmount } = renderApp("/sales");
       expect(await screen.findByRole("heading", { name: "You do not have access to this page" })).toBeInTheDocument();
       unmount();
     }
-    mockApi(routes({}, "md"));
+    for (const role of ["md", "manager", "sales"]) {
+      mockApi(routes({}, role));
+      const { unmount } = renderApp("/sales");
+      expect(await screen.findByRole("heading", { name: "Sales" })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("offers Sales the Add sale button and the list, but never the CSV download", async () => {
+    mockApi(routes({}, "sales"));
     renderApp("/sales");
-    expect(await screen.findByRole("heading", { name: "Sales" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add sale" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Bayo Lawal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download CSV" })).not.toBeInTheDocument();
+    mockApi(routes({}, "manager"));
+    renderApp("/sales");
+    expect(await screen.findByRole("button", { name: "Download CSV" })).toBeInTheDocument();     // management still has it
   });
 });
 
@@ -210,6 +224,18 @@ describe("the sale page", () => {
     expect(entries).toHaveLength(saleDetail.history.length);
     expect(entries[0]).toHaveTextContent("Payment reversed");
     expect(entries.at(-1)).toHaveTextContent("Sale created");
+  });
+
+  it("gives Sales the payment and buyer controls, and none of the management ones", async () => {
+    const salesCan = { ...saleDetail, can: { record_payment: true, reverse_payment: false, edit_buyer: true, cancel: false, reinstate: false } };
+    await openSale({ [`GET /api/sales-desk/${id}/`]: salesCan }, "sales");
+    expect(screen.getByRole("button", { name: "Record payment" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit buyer" })).toBeInTheDocument();
+    for (const name of [/^Reverse payment/, "Cancel sale", "Reinstate sale"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getAllByText("₦600,000").length).toBeGreaterThan(0);                // the balance is visible
+    expect(screen.queryByRole("button", { name: /document/i })).not.toBeInTheDocument();   // nothing to add or issue
   });
 
   it("offers only what this person may do with this sale", async () => {
@@ -386,8 +412,14 @@ describe("from an obligation to its sale", () => {
     expect(await screen.findByRole("link", { name: "View this sale" })).toHaveAttribute("href", `/sales/${d.sale}`);
   });
 
-  it("shows no link to people who may not", async () => {
+  it("links to the sale for Sales too", async () => {
     mockApi(obligationRoutes("sales"));
+    renderApp(`/obligations/${d.id}`);
+    expect(await screen.findByRole("link", { name: "View this sale" })).toHaveAttribute("href", `/sales/${d.sale}`);
+  });
+
+  it("shows no link to people who may not", async () => {
+    mockApi(obligationRoutes("staff"));
     renderApp(`/obligations/${d.id}`);
     await screen.findByRole("heading", { name: "The sale" });
     expect(screen.queryByRole("link", { name: "View this sale" })).not.toBeInTheDocument();

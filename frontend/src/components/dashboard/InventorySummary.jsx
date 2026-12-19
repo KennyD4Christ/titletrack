@@ -11,9 +11,9 @@ const COUNTS = [
 
 /** Counts of one kind of inventory. Part paid and fully paid are shown only when the backend sent them (it sends them
  *  to roles that may see sales); nothing is worked out here. */
-function Counts({ block }) {
+function Counts({ block, factsClass }) {
   return (
-    <dl className="facts">
+    <dl className={factsClass}>
       {COUNTS.filter(([key]) => block[key] !== undefined).map(([key, label]) => (
         <div key={key}><dt>{label}</dt><dd>{formatNumber(block[key])}</dd></div>
       ))}
@@ -21,22 +21,35 @@ function Counts({ block }) {
   );
 }
 
+// Class names per presentation. The default (no variant) is the markup the page always had; the executive and Manager
+// variants keep the same elements and text and only change class names.
+const CLASSES = {
+  exec: { card: "dash-card", title: "dash-card-title", table: "dash-table", facts: "dash-facts", grid: "dash-grid-2" },
+  manager: { card: "mgr-card", title: "mgr-card-title", table: "mgr-table", facts: "mgr-facts", grid: "mgr-grid-2" },
+};
+const DEFAULT_CLASSES = { card: "card", title: undefined, table: undefined, facts: "facts", grid: "grid-2" };
+
 /** The dashboard's inventory summary. Plots and property units are different inventory: each has its own counts and
  *  they are never added into one total. A package sale (a house sold with the plot it stands on) is one sale, so it
  *  is mentioned once, as a count of sales, not as a third kind of inventory. */
-export default function InventorySummary() {
+export default function InventorySummary({ variant }) {
+  // `variant` is "exec" (Managing Director / Viewer) or "manager": same elements and text, different class names.
+  // Without a variant the markup is exactly what it always was.
+  const cls = CLASSES[variant] ?? DEFAULT_CLASSES;
+  const cardClass = cls.card;
+  const tableClass = cls.table;
   const query = useQuery({ queryKey: ["dashboard", "inventory"], queryFn: getInventory });
   if (query.isPending) {
-    return <section className="card" aria-labelledby="inventory-title"><h2 id="inventory-title">Inventory</h2><LoadingState /></section>;
+    return <section className={cardClass} aria-labelledby="inventory-title"><h2 id="inventory-title" className={cls.title}>Inventory</h2><LoadingState /></section>;
   }
   if (query.isError) {
-    return <section className="card" aria-labelledby="inventory-title"><h2 id="inventory-title">Inventory</h2><ErrorState error={query.error} onRetry={() => query.refetch()} /></section>;
+    return <section className={cardClass} aria-labelledby="inventory-title"><h2 id="inventory-title" className={cls.title}>Inventory</h2><ErrorState error={query.error} onRetry={() => query.refetch()} /></section>;
   }
   const { plots, units, by_estate: estates } = query.data;
   return (
-    <section className="card" aria-labelledby="inventory-title">
+    <section className={cardClass} aria-labelledby="inventory-title">
       <div className="card-heading">
-        <h2 id="inventory-title">Inventory</h2>
+        <h2 id="inventory-title" className={cls.title}>Inventory</h2>
         <div className="export-group">
           <ExportButton path="/api/exports/inventory/" label="Download inventory CSV" fallbackName="titletrack-inventory.csv"
             needs={["view_plot_board"]} title="Plot and unit counts for every estate." />
@@ -47,15 +60,15 @@ export default function InventorySummary() {
           ) : null}
         </div>
       </div>
-      <div className={units ? "grid-2" : undefined}>
+      <div className={units ? cls.grid : undefined}>
         <div>
           <h3>Plots</h3>
-          <Counts block={plots} />
+          <Counts block={plots} factsClass={cls.facts} />
         </div>
         {units ? (
           <div>
             <h3>Property units</h3>
-            <Counts block={units} />
+            <Counts block={units} factsClass={cls.facts} />
             {units.houses.total > 0 ? (
               <p className="muted small">{`Houses: ${formatNumber(units.houses.linked)} linked to a plot, ${formatNumber(units.houses.unlinked)} not linked.`}</p>
             ) : null}
@@ -64,7 +77,7 @@ export default function InventorySummary() {
       </div>
       {units && units.by_category.length ? (
         <div className="table-wrap">
-          <table>
+          <table className={tableClass}>
             <caption className="sr-only">Property units by category</caption>
             <thead>
               <tr>
@@ -93,7 +106,7 @@ export default function InventorySummary() {
       ) : null}
       {estates.length ? (
         <div className="table-wrap">
-          <table>
+          <table className={tableClass}>
             <caption className="sr-only">Inventory by estate</caption>
             <thead>
               <tr>

@@ -100,11 +100,12 @@ function Where() {
   return <output data-testid="where">{location.search}</output>;
 }
 function renderPage({ role = "md", url = "/estates/7?view=plan", board } = {}) {
-  const sees = role === "md" || role === "manager";
+  const manages = role === "md" || role === "manager";            // manage_site_plan
+  const sees = manages || role === "sales";                          // view_sales: the board carries payment state and the sale
   useAuth.mockReturnValue({ user: { id: 1, role } });
   getPlotBoard.mockResolvedValue(board ?? (sees ? BOARD_FOR_SALES : BOARD_FOR_OTHERS));
-  listSitePlans.mockResolvedValue({ estate: ESTATE, plans: [PLAN], ...(sees ? { limits: LIMITS } : {}) });
-  listRegions.mockResolvedValue(sees ? REGIONS : { site_plan: 102, regions: REGIONS.regions });
+  listSitePlans.mockResolvedValue({ estate: ESTATE, plans: [PLAN], ...(manages ? { limits: LIMITS } : {}) });
+  listRegions.mockResolvedValue(manages ? REGIONS : { site_plan: 102, regions: REGIONS.regions });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
     <QueryClientProvider client={client}>
@@ -141,13 +142,20 @@ describe("the overlay comes from the plot board", () => {
     expect(screen.getByText(/Status as of /)).toBeInTheDocument();
   });
 
-  it.each(["viewer", "staff", "sales"])("%s: only available and sold, and no payment wording anywhere on the map", async (role) => {
+  it.each(["viewer", "staff"])("%s: only available and sold, and no payment wording anywhere on the map", async (role) => {
     renderPage({ role });
     await ready();
     expect(polygon(502)).toHaveClass("status-sold");
     expect(polygon(503)).toHaveClass("status-sold");
     expect(screen.queryByText(/part paid|fully paid/i)).toBeNull();
     expect(within(screen.getByRole("list", { name: "Colour key" })).getByText("Sold")).toBeInTheDocument();
+  });
+
+  it("sales: the map shows the payment state, as the board gives it to a role that may see sales", async () => {
+    renderPage({ role: "sales" });
+    await ready();
+    expect(polygon(502)).toHaveClass("status-part_paid");
+    expect(polygon(503)).toHaveClass("status-fully_paid");
   });
 
   it("reads the board again when the person asks, and the map follows", async () => {
@@ -210,7 +218,17 @@ describe("clicking a mapped plot", () => {
     expect(polygon(502)).toHaveClass("is-plot-selected");
   });
 
-  it.each(["viewer", "staff", "sales"])("%s: the panel is given the board row as the board gave it, with no sale id or payment state", async (role) => {
+  it("sales: the panel gets the sale to open and may add a sale, but may not manage the plot", async () => {
+    renderPage({ role: "sales" });
+    await ready();
+    clickPlan(0.3, 0.15);
+    await screen.findByRole("heading", { name: "Plot A2" });
+    expect(panelPlot()).toEqual({ id: 2, plot_number: "A2", status: "sold", payment_state: "part_paid", active_sale_id: 99 });
+    expect(panelFlags().canAddSale).toBe(true);
+    expect(panelFlags().canManage).toBe(false);
+  });
+
+  it.each(["viewer", "staff"])("%s: the panel is given the board row as the board gave it, with no sale id or payment state", async (role) => {
     renderPage({ role });
     await ready();
     clickPlan(0.3, 0.15);

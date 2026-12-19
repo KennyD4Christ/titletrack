@@ -7,7 +7,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from api.permissions import MANAGER, MATRIX, MD
+from api.permissions import MANAGER, MATRIX, MD, SALES
 from tracker import document_services as catalogue
 from tracker import sale_document_services as docs
 from tracker import services
@@ -107,12 +107,12 @@ class SaleDocApiBase(APITestCase):
 
 
 class ReadTests(SaleDocApiBase):
-    def test_md_and_manager_can_read_and_every_other_caller_is_refused(self):
+    def test_md_manager_and_sales_can_read_and_every_other_caller_is_refused(self):
         doc = self.owed()
-        for user in (self.md, self.manager):
+        for user in (self.md, self.manager, self.sales):
             self.assertEqual(self.call(user, "get", self.list_url()).status_code, 200, user.role)
             self.assertEqual(self.call(user, "get", self.detail(doc)).status_code, 200, user.role)
-        for user in (self.staff, self.sales, self.viewer, self.outsider):
+        for user in (self.staff, self.viewer, self.outsider):
             self.assertEqual(self.call(user, "get", self.list_url()).status_code, 403, user.role)
             self.assertEqual(self.call(user, "get", self.detail(doc)).status_code, 403, user.role)
         self.client.force_authenticate(None)
@@ -534,7 +534,8 @@ class MethodsAndPermissionsTests(SaleDocApiBase):
     def test_the_new_actions_are_md_and_manager_only(self):
         for action in ("manage_sale_documents", "issue_document"):
             self.assertEqual(MATRIX[action], {MD, MANAGER}, action)
-        self.assertEqual(MATRIX["view_sales"], {MD, MANAGER})
+        # Reading documents rides on view_sales, which now includes Sales; changing them never does.
+        self.assertEqual(MATRIX["view_sales"], {MD, MANAGER, SALES})
 
     def test_there_is_no_delete_put_or_patch_and_actions_are_post_only(self):
         doc = self.owed()
@@ -545,16 +546,30 @@ class MethodsAndPermissionsTests(SaleDocApiBase):
             self.assertEqual(self.call(self.md, "get", self.act(name, doc)).status_code, 405, name)
         self.assertTrue(SaleDocument.objects.filter(pk=doc.pk).exists())
 
-    def test_every_endpoint_refuses_staff_sales_viewer_and_users_without_a_company(self):
+    def test_every_endpoint_refuses_staff_viewer_and_users_without_a_company(self):
         doc = self.owed()
         endpoints = [("get", self.list_url()), ("get", self.detail(doc)), ("post", self.list_url()),
                      ("post", self.act("issue", doc)), ("post", self.act("mark-not-applicable", doc)),
                      ("post", self.act("correct-issuance", doc))]
         before = self.counts()
-        for user in (self.staff, self.sales, self.viewer, self.outsider):
+        for user in (self.staff, self.viewer, self.outsider):
             for method, url in endpoints:
                 self.assertEqual(self.call(user, method, url, {}).status_code, 403, f"{user.role} {method} {url}")
         self.assertEqual(self.counts(), before)
+
+    def test_sales_may_read_documents_but_every_change_is_refused(self):
+        doc = self.owed()
+        for url in (self.list_url(), self.detail(doc)):
+            self.assertEqual(self.call(self.sales, "get", url).status_code, 200, url)
+        changes = [("post", self.list_url()), ("post", self.act("issue", doc)),
+                   ("post", self.act("mark-not-applicable", doc)), ("post", self.act("correct-issuance", doc)),
+                   ("put", self.detail(doc)), ("patch", self.detail(doc)), ("delete", self.detail(doc))]
+        before = self.counts()
+        for method, url in changes:
+            response = self.call(self.sales, method, url, {})
+            self.assertIn(response.status_code, (403, 405), f"sales {method} {url}")
+        self.assertEqual(self.counts(), before)
+        self.assertTrue(SaleDocument.objects.filter(pk=doc.pk).exists())
 
     def test_a_whole_lifecycle_is_audited_with_the_right_people(self):
         sale, entry = self.sale(), self.entry("Survey Plan")

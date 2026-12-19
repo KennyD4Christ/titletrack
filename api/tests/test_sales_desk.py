@@ -4,7 +4,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from api.permissions import MANAGER, MATRIX, MD
+from api.permissions import MANAGER, MATRIX, MD, SALES
 from api.tests.test_obligations import ObligationApiBase
 from tracker import inventory_services, services
 from tracker.models import Buyer, Estate, Obligation, Payment, Plot, Sale, SaleEvent
@@ -58,28 +58,45 @@ class DeskBase(ObligationApiBase):
 
 
 class SalesDeskPermissionTests(DeskBase):
-    def test_only_md_and_manager_may_use_the_sales_desk(self):
+    def test_who_may_use_the_sales_desk(self):
         pk = self.s2.pk
         gets = [reverse("sales-desk-list"), reverse("sales-desk-detail", args=[pk]), reverse("sales-desk-buyer-search")]
         posts = [reverse("sales-desk-list"), reverse("sales-desk-record-payment", args=[pk]),
                  reverse("sales-desk-reverse-payment", kwargs={"pk": pk, "payment_id": 1}),
                  reverse("sales-desk-edit-buyer", args=[pk]), reverse("sales-desk-cancel", args=[pk]),
                  reverse("sales-desk-reinstate", args=[pk])]
-        for user in (self.staff_legal, self.staff_survey, self.sales, self.viewer, self.outsider):
+        # Staff, Viewer and a user without a company: nothing at all.
+        for user in (self.staff_legal, self.staff_survey, self.viewer, self.outsider):
             self.client.force_authenticate(user)
             for url in gets:
                 self.assertEqual(self.client.get(url).status_code, 403, f"{user.role} GET {url}")
             for url in posts:
                 self.assertEqual(self.client.post(url, {}, format="json").status_code, 403, f"{user.role} POST {url}")
+        # MD and Manager read everything.
         for user in (self.md, self.manager):
             self.client.force_authenticate(user)
             for url in gets:
                 self.assertEqual(self.client.get(url).status_code, 200, f"{user.role} GET {url}")
+        # Sales reads, and may add a sale, record a payment and edit the buyer (an empty body is then a 400 from the
+        # service, never a 403) but is refused reversing a payment, cancelling and reinstating.
+        self.client.force_authenticate(self.sales)
+        for url in gets:
+            self.assertEqual(self.client.get(url).status_code, 200, f"sales GET {url}")
+        allowed = [reverse("sales-desk-list"), reverse("sales-desk-record-payment", args=[pk]),
+                   reverse("sales-desk-edit-buyer", args=[pk])]
+        refused = [reverse("sales-desk-reverse-payment", kwargs={"pk": pk, "payment_id": 1}),
+                   reverse("sales-desk-cancel", args=[pk]), reverse("sales-desk-reinstate", args=[pk])]
+        for url in allowed:
+            self.assertEqual(self.client.post(url, {}, format="json").status_code, 400, f"sales POST {url}")
+        for url in refused:
+            self.assertEqual(self.client.post(url, {}, format="json").status_code, 403, f"sales POST {url}")
         self.client.force_authenticate(None)
         self.assertIn(self.client.get(reverse("sales-desk-list")).status_code, (401, 403))
 
-    def test_every_sales_desk_action_is_its_own_matrix_entry_for_md_and_manager(self):
-        for action in ("view_sales", "add_sale", "record_payment", "reverse_payment", "edit_buyer"):
+    def test_every_sales_desk_action_is_its_own_matrix_entry(self):
+        for action in ("view_sales", "add_sale", "record_payment", "edit_buyer"):
+            self.assertEqual(MATRIX[action], {MD, MANAGER, SALES}, action)
+        for action in ("reverse_payment", "manage_sales", "view_sales_financials"):
             self.assertEqual(MATRIX[action], {MD, MANAGER}, action)
 
     def test_unsupported_methods_are_refused(self):

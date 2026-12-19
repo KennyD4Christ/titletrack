@@ -1,6 +1,10 @@
 """Reports by kind of sale (Phase 4D-1): three read-only GET endpoints under /api/reports/.
 
-  sales-by-kind/     view_sales      active and cancelled sales split into plot / unit / package, with money
+  sales-by-kind/     view_sales      active and cancelled sales split into plot / unit / package. The COUNTS (sales,
+                                     buyers) are for everyone who holds view_sales (MD, Manager, Sales). The money
+                                     (contract value, collected, balance due, payments on cancelled sales, and the
+                                     fully/part-paid counts) is returned only to a role that also holds
+                                     view_sales_financials (MD, Manager); for any other role those keys do not exist.
   exposure-by-kind/  view_dashboard  the existing exposure, split by kind (aggregate only: no buyer, no sale rows)
   estate-summary/    view_dashboard  per estate: plot and unit inventory blocks beside its sales by kind; money
                                      (collected, contract value) only for a role that also has view_sales
@@ -51,6 +55,12 @@ class ReportsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], url_path="sales-by-kind", url_name="sales-by-kind")
     def sales_by_kind(self, request):
+        # The permission above (view_sales) lets a role in; what it may SEE is decided here, on the server. A role
+        # without view_sales_financials gets a counts-only report that is built without selecting any money.
+        if not can(request.user, "view_sales_financials"):
+            report = sales_reports.sales_by_kind(request.user.company, include_money=False)
+            return _stamp({"units_enabled": self._units_enabled(), "active": report["active"],
+                           "cancelled": report["cancelled"]})
         report = sales_reports.sales_by_kind(request.user.company)
         active_money = ("contract_value", "collected", "balance_due")
         return _stamp({

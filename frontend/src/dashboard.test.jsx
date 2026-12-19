@@ -103,6 +103,16 @@ describe("other roles' homes", () => {
     expect(screen.queryByText("What needs attention")).not.toBeInTheDocument();
   });
 
+  it("sales gets a direct link to the Sales desk, and no management links", async () => {
+    mockApi(baseRoutes("sales"));
+    renderApp("/");
+    expect(await screen.findByRole("heading", { name: "Sales desk" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the Sales desk" })).toHaveAttribute("href", "/sales");
+    for (const name of ["Import", "Staff", "My Queue"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+  });
+
   it("viewer sees the executive layout", async () => {
     mockApi(baseRoutes("viewer"));
     renderApp("/");

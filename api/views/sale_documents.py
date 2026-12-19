@@ -27,7 +27,8 @@ def _refusal(exc):
 
 class SaleDocumentViewSet(CompanyScopedMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
                           viewsets.GenericViewSet):
-    """The documents of sales: MD and Manager only. Every write goes through tracker/sale_document_services.py.
+    """The documents of sales: reading (list, retrieve) needs view_sales (MD, Manager, Sales); every change needs
+    manage_sale_documents or issue_document (MD and Manager only). Every write goes through tracker/sale_document_services.py.
     Company-scoped, so another company's document is a 404. There is no DELETE, PUT or PATCH.
 
     List filters: `sale`, `state`, `document_type`, `ready_to_issue`, `overdue` (true/false) and

@@ -39,9 +39,9 @@ class ReportsBase(UnitSaleApiBase):
 
 
 class AccessTests(ReportsBase):
-    def test_sales_by_kind_is_for_md_and_manager_only(self):
+    def test_sales_by_kind_is_for_md_manager_and_sales(self):
         for user, status in ((self.md, 200), (self.manager, 200), (self.viewer, 403), (self.staff_legal, 403),
-                             (self.sales, 403), (self.outsider, 403)):
+                             (self.sales, 200), (self.outsider, 403)):
             self.assertEqual(self.fetch("reports-sales-by-kind", user).status_code, status, user.role)
 
     def test_exposure_and_estate_summary_are_for_md_manager_and_viewer(self):

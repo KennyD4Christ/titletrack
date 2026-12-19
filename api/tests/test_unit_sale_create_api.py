@@ -274,13 +274,14 @@ class ConflictTests(UnitSaleCreateBase):
 
 
 class PermissionTests(UnitSaleCreateBase):
-    def test_only_md_and_manager_may_add_a_unit_sale(self):
-        for user in (self.staff_legal, self.sales, self.viewer):
+    def test_only_md_manager_and_sales_may_add_a_unit_sale(self):
+        for user in (self.staff_legal, self.viewer):
             before = self.written()
             self.assertEqual(self.create(self.flat, "unit", user=user).status_code, 403, user.username)
             self.assertEqual(self.written(), before, user.username)
         self.assertEqual(self.create(self.flat, "unit", user=self.md).status_code, 201)
         self.assertEqual(self.create(self.free_house, "unit", user=self.manager).status_code, 201)
+        self.assertEqual(self.create(self.house, "package", user=self.sales).status_code, 201)
 
     def test_another_companys_manager_cannot_sell_this_companys_unit(self):
         before = self.written()
